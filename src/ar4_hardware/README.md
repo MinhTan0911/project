@@ -24,6 +24,9 @@ or within 2 s of a motion frame on USB close / 250 ms host silence. `scripts/mks
 polls with **Live** ticked: jog with Live on, or the watchdog stops the jog after 0.25 s.
 Homing aborts on a stall before the switch (< 1 s), on no motion, on timeout or on a
 configured-sign mismatch, and then stops every axis (F5 speed 0).
+While streaming, a joint whose encoder lags the latest setpoint by more than `follow_deg`
+(5° first-run, untuned) latches fault `following` (12); Bridge then stops every axis.
+The arm has **no brakes** (user, 2026-11-10): an axis that releases (F7?, power loss) lets J2/J3 fall.
 
 Not yet verified on the robot: whether F7 holds or releases the shaft, switch wiring per joint, home angles/directions vs RViz,
 gravity on J2/J3 during homing, tuning of max_rpm/acc, tracking error under load. The legacy
