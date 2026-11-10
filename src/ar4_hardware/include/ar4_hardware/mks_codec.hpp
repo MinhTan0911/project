@@ -9,8 +9,8 @@ namespace ar4::mks {
 constexpr int32_t counts_per_rev = 0x4000; // cmd 31 / F5 axis units per motor turn
 constexpr size_t config_len = 34;          // cmd 47 data bytes (bench == manual)
 // cmd 47 data offsets used by the backend pre-check
-constexpr size_t cfg_mode = 0, cfg_respond = 13, cfg_active = 14, cfg_endlimit = 21,
-                 cfg_hmmode = 26;
+constexpr size_t cfg_mode = 0, cfg_respond = 13, cfg_active = 14, cfg_hmtrig = 17,
+                 cfg_endlimit = 21, cfg_hmmode = 26;
 constexpr uint8_t mode_sr_vfoc = 5;
 
 inline uint8_t checksum(const uint8_t *p, size_t n) {

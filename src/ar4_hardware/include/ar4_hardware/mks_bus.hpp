@@ -52,6 +52,8 @@ public:
         bad += " need Respond=on, Active=off (late reports would collide on the bus);";
       if (c[mks::cfg_hmmode] != 0)
         bad += " Hm_Mode must be limit sw;";
+      if (c[mks::cfg_hmtrig] != 1) // switches wired NC (COM->IN_1, NC->EGND): pressed = open = High
+        bad += " HmTrig must be High (NC switch);";
       if (c[mks::cfg_endlimit] != 0)
         bad += " EndLimit must be off (manual: on releases the shaft after homing);";
       if (!bad.empty())

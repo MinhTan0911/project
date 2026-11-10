@@ -8,7 +8,7 @@ latched). MKS owns its motor loop and the homing switches. No Teensy IK/PID/plan
 Backends (hardware param `backend`):
 - `mock` (default): simulated drivers, no I/O.
 - `mks`: real bus, `include/ar4_hardware/mks_bus.hpp`. On configure it checks every driver
-  (SR_vFOC, Respond on, **Active off**, Hm_Mode limit sw, EndLimit off — refuses otherwise),
+  (SR_vFOC, Respond on, **Active off**, Hm_Mode limit sw, HmTrig High (NC switches: COM→IN_1, NC→EGND), EndLimit off — refuses otherwise),
   then **homes each joint** (0x91) in `home_order` and moves it |home_deg| away from the switch
   to joint 0. The axis direction is measured while homing. Streaming uses F5 (absolute axis,
   real-time update) + 0x31 encoder reads, one request at a time. Parameters:

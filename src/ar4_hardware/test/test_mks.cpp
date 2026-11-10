@@ -47,6 +47,7 @@ struct FakeAxis {
   FakeAxis() {
     config[mks::cfg_mode] = 5;
     config[mks::cfg_respond] = 1;
+    config[mks::cfg_hmtrig] = 1;
   }
 };
 
@@ -164,10 +165,14 @@ auto quiet = [](const std::string &) {};
 TEST(MksBus, ConfigPrecheckRejectsActiveReports) {
   auto f = drivers();
   f.ax[3].config[mks::cfg_active] = 1;
+  f.ax[5].config[mks::cfg_hmtrig] = 0;
   MksBus bus(f, joints_cfg());
   const auto why = bus.check_config();
   EXPECT_NE(why.find("J4"), std::string::npos);
   EXPECT_NE(why.find("Active=off"), std::string::npos);
+  f.ax[3].config[mks::cfg_active] = 0;
+  const auto why6 = bus.check_config();
+  EXPECT_NE(why6.find("J6: HmTrig must be High"), std::string::npos) << why6;
   EXPECT_TRUE(f.sent.size() <= 4 * joints); // reads only, no motion frames
   EXPECT_EQ(f.stops(), 0u);
 }

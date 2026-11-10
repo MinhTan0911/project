@@ -4,7 +4,7 @@
   python3 scripts/mks_sim.py            # prints the pty path, e.g. /dev/pts/7
   ros2 launch annin_ar4_moveit_config demo.launch.py backend:=mks port:=/dev/pts/7
 
-Answers 0x47 (config: SR_vFOC, Respond on, Active off, limit-switch homing, EndLimit off),
+Answers 0x47 (config: SR_vFOC, Respond on, Active off, HmTrig High, limit-switch homing, EndLimit off),
 0x31 (encoder), 0x91 (go home: runs towards a switch ~2 motor turns away, axis = 0 there),
 F5 (absolute axis, real-time update; speed 0 = stop). Synthetic behaviour, not a driver model.
 """
@@ -30,7 +30,7 @@ def main():
     switch = [p + a * 2 * CPR for p, a in zip(pos, APPROACH)]
     homing = [False] * 6
     cfg = bytearray(34)
-    cfg[0], cfg[13], cfg[14], cfg[21], cfg[26] = 5, 1, 0, 0, 0
+    cfg[0], cfg[13], cfg[14], cfg[17], cfg[21], cfg[26] = 5, 1, 0, 1, 0, 0
     buf, last = b"", time.monotonic()
     while True:
         try:

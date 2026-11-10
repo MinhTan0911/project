@@ -146,3 +146,10 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - Kiểm tra: test_mks 13/13; `ar4_hardware` 50/50, moveit_config 4/4; E2E sim J1 2.5/J4 2.0/J6 2.5 rad ở 30°/s: PASS, 0 lỗi khóa (không báo nhầm).
 - Git: `git init` (nhánh main), config user cục bộ repo `tan`/email tài khoản; commit `e21d4b8`. `.gitignore` thêm `graphify-out/`, `src/ros2_astra_camera/` (repo git riêng của orbbec, có thay đổi Jazzy chưa commit trong repo đó — chưa được lưu trong lịch sử repo chính).
 - Tiếp: như checklist bring-up 16:20; đo độ trễ bám thật rồi hạ follow_deg.
+
+### 2026-11-10 17:30 — Công tắc homing: NC trên IN_1, bắt buộc HmTrig High
+- User xác nhận: cả 6 công tắc nối vào IN_1 của driver MKS, dạng NC (COM→IN_1, NC→EGND). Bình thường IN_1 = Low, khi chạm công tắc mạch hở → High. Vì vậy HmTrig phải = High. Suy luận này giả định IN_1 có pull-up, chưa đo.
+- Config đã lưu `data/mks_config/rs485_mks_driver_10_11.json`: J1–J5 HmTrig High, **J6 Low (sai, cần sửa trên driver)**; Active vẫn bật ở cả 6 (cần tắt).
+- Sửa: `mks_codec.hpp` thêm `cfg_hmtrig = 17`; `MksBus::check_config` từ chối nếu HmTrig ≠ High; test `ConfigPrecheckRejectsActiveReports` kiểm thêm thông báo J6; `scripts/mks_sim.py` trả HmTrig High; README.
+- Kiểm tra: ar4_hardware 50/50 trên `ROS_DOMAIN_ID=77`. Trên domain mặc định có 12 lỗi giả ở các test JTC launch, do phiên RViz mock đang chạy cùng domain phát /joint_states. Lưu ý: chạy test với domain riêng khi demo đang mở.
+- Tiếp: user sửa J6 HmTrig → High, tắt Active cả 6, đỡ tay máy, rồi (khi cho phép) thử 0x91 + F7 trên J6.
