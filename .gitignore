@@ -1,0 +1,7 @@
+build/
+install/
+log/
+__pycache__/
+graphify-out/
+# own upstream git repo (orbbec/ros2_astra_camera) with local Jazzy changes; tracked there, not here
+src/ros2_astra_camera/

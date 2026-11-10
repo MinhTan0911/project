@@ -1,0 +1,10 @@
+<library path="ar4_custom_ik_plugin">
+  <class
+    name="ar4_custom_ik_plugin/AR4KinematicsPlugin"
+    type="ar4_custom_ik_plugin::AR4KinematicsPlugin"
+    base_class_type="kinematics::KinematicsBase">
+    <description>
+      AR4 custom kinematics plugin using the project's analytical IK/FK model with FK residual validation and internal numerical fallback.
+    </description>
+  </class>
+</library>

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>ar4_custom_ik_plugin</name>
+  <version>0.2.0</version>
+  <description>Custom analytical/numerical kinematics plugin for AR4 (MoveIt 2, ROS 2 Jazzy).</description>
+  <maintainer email="user@example.com">AR4 Project</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>pluginlib</depend>
+  <depend>moveit_core</depend>
+  <depend>moveit_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>eigen</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <moveit_core plugin="${prefix}/ar4_custom_ik_plugin.xml"/>
+  </export>
+</package>

@@ -1,0 +1,5 @@
+<library path="ar4_mks_system">
+  <class name="ar4_hardware/MksSystem" type="ar4::System" base_class_type="hardware_interface::SystemInterface">
+    <description>PC-sampled position controller; mock default, real MKS locked pending verified protocol.</description>
+  </class>
+</library>

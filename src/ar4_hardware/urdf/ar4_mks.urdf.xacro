@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<!-- AR4 arm (annin_ar4_description) + ros2_control on ar4_hardware/MksSystem.
+     backend:=mock (default, no I/O) or backend:=mks (real RS485 bus, HOMES THE ARM on configure;
+     parameters from mks_config, default config/mks_mk3.yaml). -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="ar4">
+  <xacro:arg name="ar_model" default="mk3" />
+  <xacro:arg name="backend" default="mock" />
+  <xacro:arg name="mks_config" default="$(find ar4_hardware)/config/mks_mk3.yaml" />
+  <xacro:arg name="port" default="" />
+  <xacro:property name="mks_on" value="${'$(arg backend)' == 'mks'}" />
+  <xacro:include filename="$(find annin_ar4_description)/urdf/ar.urdf.xacro" />
+
+  <xacro:property name="p"
+    value="${xacro.load_yaml('$(find annin_ar4_description)/config/$(arg ar_model).yaml')}" />
+
+  <xacro:if value="${mks_on}">
+    <xacro:property name="mks" value="${xacro.load_yaml('$(arg mks_config)')}" />
+  </xacro:if>
+
+  <xacro:macro name="mks_joint" params="n">
+    <joint name="joint_${n}">
+      <command_interface name="position">
+        <param name="min">${p['j' + str(n) + '_limit_min']}</param>
+        <param name="max">${p['j' + str(n) + '_limit_max']}</param>
+      </command_interface>
+      <state_interface name="position" />
+      <state_interface name="velocity" />
+      <xacro:if value="${mks_on}">
+        <xacro:property name="m" value="${mks['joints']['joint_' + str(n)]}" />
+        <param name="addr">${m['addr']}</param>
+        <param name="ratio">${m['ratio']}</param>
+        <param name="home_deg">${m['home_deg']}</param>
+        <param name="sign">${m['sign']}</param>
+        <param name="max_rpm">${m['max_rpm']}</param>
+        <param name="acc">${m['acc']}</param>
+        <param name="home_timeout_s">${m['home_timeout_s']}</param>
+        <param name="zero_rpm">${m['zero_rpm']}</param>
+        <param name="follow_deg">${m['follow_deg']}</param>
+      </xacro:if>
+    </joint>
+  </xacro:macro>
+
+  <ros2_control name="ar4_mks" type="system">
+    <hardware>
+      <plugin>ar4_hardware/MksSystem</plugin>
+      <param name="backend">$(arg backend)</param>
+      <xacro:if value="${mks_on}">
+        <param name="port">${'$(arg port)' or mks['port']}</param>
+        <param name="home_order">${mks['home_order']}</param>
+      </xacro:if>
+    </hardware>
+    <xacro:mks_joint n="1" />
+    <xacro:mks_joint n="2" />
+    <xacro:mks_joint n="3" />
+    <xacro:mks_joint n="4" />
+    <xacro:mks_joint n="5" />
+    <xacro:mks_joint n="6" />
+  </ros2_control>
+</robot>

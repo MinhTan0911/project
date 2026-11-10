@@ -1,0 +1,322 @@
+#pragma once
+// Real MKS backend: PC is the only RS485 master (through the Teensy safety passthrough).
+// One outstanding request at a time; per axis: [F5 setpoint or stop] then [31 encoder read].
+#include "bridge.hpp"
+#include "mks_codec.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace ar4 {
+struct Transport {
+  virtual ~Transport() = default;
+  virtual bool write(const std::vector<uint8_t> &bytes) = 0; // whole frame in one write
+  virtual size_t read(uint8_t *p, size_t n) = 0;             // non-blocking
+  virtual uint32_t now() = 0;                                // ms, monotonic
+  virtual void wait(uint32_t ms) = 0;
+};
+
+struct MksJoint {
+  uint8_t addr{0};
+  double ratio{0};      // motor turns per joint turn
+  double home_rad{0};   // joint angle at the homing switch (axis = 0 after 0x91)
+  int sign{0};          // joint/axis sign; 0 = take the one measured while homing
+  uint16_t max_rpm{0};  // motor rpm cap for streamed setpoints
+  uint8_t acc{0};       // MKS acc 0..255 for setpoints
+  uint32_t home_timeout_ms{0};
+  uint16_t zero_rpm{0}; // motor rpm for the post-home move to joint 0
+  double follow_rad{0}; // max |encoder - latest setpoint| while streaming (joint rad); 0 = off
+  double counts_per_rad() const { return ratio * mks::counts_per_rev / (2 * M_PI); }
+};
+
+class MksBus final : public Bus {
+public:
+  static constexpr uint32_t reply_timeout_ms = 20;
+
+  MksBus(Transport &t, std::array<MksJoint, joints> j) : t_(t), j_(j) {}
+
+  // ---- blocking setup (worker thread, before the control loop) ----
+  // Returns "" on success, otherwise the reason. Never moves a motor.
+  std::string check_config() {
+    for (size_t i = 0; i < joints; ++i) {
+      std::vector<uint8_t> c;
+      if (!request(j_[i].addr, 0x47, {}, c))
+        return "J" + std::to_string(i + 1) + ": no reply to config read 0x47";
+      std::string bad;
+      if (c[mks::cfg_mode] != mks::mode_sr_vfoc)
+        bad += " Mode must be SR_vFOC(5);";
+      if (c[mks::cfg_respond] != 1 || c[mks::cfg_active] != 0)
+        bad += " need Respond=on, Active=off (late reports would collide on the bus);";
+      if (c[mks::cfg_hmmode] != 0)
+        bad += " Hm_Mode must be limit sw;";
+      if (c[mks::cfg_endlimit] != 0)
+        bad += " EndLimit must be off (manual: on releases the shaft after homing);";
+      if (!bad.empty())
+        return "J" + std::to_string(i + 1) + ":" + bad;
+    }
+    return "";
+  }
+
+  // 0x91 go-home on each joint in `order` (0-based), then move it |home| away from the
+  // switch to joint 0. Fills sign() from the measured approach direction.
+  std::string home(const std::vector<size_t> &order, const std::function<bool()> &keep_going,
+                   const std::function<void(const std::string &)> &log) {
+    for (size_t i : order) {
+      const auto &j = j_[i];
+      const std::string n = "J" + std::to_string(i + 1);
+      std::vector<uint8_t> r;
+      log(n + ": go home (0x91)");
+      if (!request(j.addr, 0x91, {}, r) || r[0] != 1)
+        return halt(n + ": go home refused or no reply");
+      int64_t last = 0;
+      if (!read_axis(j.addr, last))
+        return halt(n + ": no encoder reply");
+      std::vector<int64_t> moves; // recent per-poll deltas while moving
+      uint32_t start = t_.now(), still_since = t_.now();
+      bool moved = false;
+      double travel = 0; // counts actually moved (excluding the reset jump)
+      for (;;) {
+        if (!keep_going())
+          return halt(n + ": homing cancelled");
+        if (uint32_t(t_.now() - start) > j.home_timeout_ms)
+          return halt(n + ": homing timeout (switch not reached?)");
+        t_.wait(20);
+        int64_t c;
+        if (!read_axis(j.addr, c))
+          return halt(n + ": encoder lost while homing");
+        const int64_t d = c - last;
+        last = c;
+        if (std::llabs(d) > 4) {
+          moved = true;
+          still_since = t_.now();
+          if (std::llabs(d) < mks::counts_per_rev) { // the final reset to 0 is a jump, not motion
+            moves.push_back(d);
+            travel += std::llabs(d);
+          }
+          if (moves.size() > 15)
+            moves.erase(moves.begin());
+        } else if (!moved && uint32_t(t_.now() - start) > 1500) {
+          return halt(n + ": no motion after go home (driver not in SR_vFOC / disabled?)");
+        } else if (moved && uint32_t(t_.now() - still_since) > 600) {
+          // Stopped. Only a stop at the switch resets the axis to 0; anything else is a
+          // stall (hard stop, missing switch on IN_1, overload) - never keep pushing.
+          if (std::llabs(c) >= 64)
+            return halt(n + ": stalled before the switch (axis " + std::to_string(c) +
+                        "); is the switch wired to this driver's IN_1?");
+          if (travel < mks::counts_per_rev / 4.0)
+            return halt(n + ": homing ended after too little travel to trust");
+          break; // stopped at the switch with the axis reset to 0
+        }
+      }
+      if (moves.size() < 3)
+        return halt(n + ": too little homing motion to measure direction");
+      auto sorted = moves;
+      std::nth_element(sorted.begin(), sorted.begin() + long(sorted.size() / 2), sorted.end());
+      const int approach = sorted[sorted.size() / 2] > 0 ? 1 : -1;
+      // Reachable axis values lie opposite the approach; joint - home has sign -sign(home).
+      const int measured = (j.home_rad < 0 ? -1 : 1) * approach;
+      if (j.sign && j.sign != measured)
+        return halt(n + ": configured sign " + std::to_string(j.sign) +
+                    " != measured " + std::to_string(measured));
+      sign_[i] = measured;
+      // Joint 0 is |home| away from the switch, opposite the approach (independent of the
+      // sign of home_rad).
+      const int32_t zero = int32_t(std::lround(-approach * std::abs(j.home_rad) * j.counts_per_rad()));
+      log(n + ": at switch; approach " + std::to_string(approach) + ", sign " +
+          std::to_string(measured) + ", moving to joint 0 (axis " + std::to_string(zero) + ")");
+      if (!request(j.addr, 0xF5, mks::abs_axis(j.addr, j.zero_rpm, j.acc, zero), r) || r[0] != 1)
+        return halt(n + ": move to zero refused");
+      start = t_.now();
+      for (;;) {
+        if (!keep_going())
+          return halt(n + ": cancelled while moving to zero");
+        const double turns = std::abs(double(zero)) / mks::counts_per_rev;
+        if (uint32_t(t_.now() - start) > 3000 + uint32_t(turns * 60000.0 / std::max<uint16_t>(j.zero_rpm, 1) * 1.5))
+          return halt(n + ": move to zero timeout");
+        t_.wait(20);
+        int64_t c;
+        if (!read_axis(j.addr, c))
+          return halt(n + ": encoder lost while moving to zero");
+        if (std::llabs(c - zero) <= 16)
+          break;
+      }
+      target_[i] = sent_[i] = zero;
+    }
+    homed_ = true;
+    return "";
+  }
+  int sign(size_t i) const { return sign_[i]; }
+  bool homed() const { return homed_; }
+
+  // ---- Bus (control loop, non-blocking) ----
+  bool verified() const override { return homed_; }
+  Sample sample(size_t i) const override { return samples_[i]; }
+  bool command(const std::array<double, joints> &target) override {
+    if (dead_ || !homed_)
+      return false;
+    const uint32_t now = t_.now();
+    const double dt = std::max(5u, uint32_t(now - last_command_)) * 0.001;
+    for (size_t i = 0; i < joints; ++i) {
+      if (!std::isfinite(target[i]) || std::abs(target[i]) > 2e9)
+        return false;
+      const double turns = std::abs(target[i] - target_[i]) / mks::counts_per_rev;
+      const double rpm = turns / dt * 60.0 * 1.2; // feed-forward speed + 20 % margin
+      rpm_[i] = uint16_t(std::clamp(std::ceil(rpm), 1.0, double(j_[i].max_rpm)));
+      target_[i] = std::lround(target[i]);
+    }
+    last_command_ = now;
+    stop_requested_ = false;
+    stopping_ = false;
+    return true;
+  }
+  void stop() override {
+    stop_requested_ = true;
+    stop_sent_.fill(false);
+    still_.fill(0);
+  }
+  bool stopped() const override {
+    if (!stopping_ && !stop_requested_)
+      return false;
+    for (size_t i = 0; i < joints; ++i)
+      if (!stop_sent_[i] || still_[i] < 2 || !samples_[i].valid)
+        return false;
+    return true;
+  }
+  void tick(uint32_t now) override {
+    uint8_t b[256];
+    for (size_t n; (n = t_.read(b, sizeof b)) > 0;)
+      parser_.feed(b, n);
+    if (busy_) {
+      std::vector<uint8_t> d;
+      if (parser_.take(j_[axis_].addr, code_, d)) {
+        busy_ = false;
+        retries_ = 0;
+        finish(d, now);
+      } else if (uint32_t(now - sent_at_) >= reply_timeout_ms) {
+        busy_ = false;
+        if (++retries_ > 1) { // two misses: mark the driver, move on
+          retries_ = 0;
+          samples_[axis_].valid = false;
+          samples_[axis_].fault = uint16_t(Fault::driver);
+          advance();
+        }
+      }
+      return;
+    }
+    if (!homed_)
+      return;
+    const auto &j = j_[axis_];
+    if (step_ == 0 && stop_requested_ && !stop_sent_[axis_])
+      send(mks::abs_axis(j.addr, 0, 0, 0), 0xF5, now); // speed 0, acc 0: immediate stop
+    else if (step_ == 0 && !stop_requested_ && target_[axis_] != sent_[axis_]) {
+      in_flight_ = target_[axis_]; // command() may change target_ before the reply
+      send(mks::abs_axis(j.addr, rpm_[axis_], j.acc, int32_t(in_flight_)), 0xF5, now);
+    }
+    else {
+      step_ = 1;
+      send(mks::frame(j.addr, 0x31), 0x31, now);
+    }
+  }
+
+private:
+  std::string halt(const std::string &why) {
+    for (const auto &j : j_) { // best effort: immediate stop on every axis
+      std::vector<uint8_t> r;
+      request(j.addr, 0xF5, mks::abs_axis(j.addr, 0, 0, 0), r);
+    }
+    return why;
+  }
+  bool request(uint8_t addr, uint8_t code, const std::vector<uint8_t> &frame_or_empty,
+               std::vector<uint8_t> &reply) {
+    const auto f = frame_or_empty.empty() ? mks::frame(addr, code) : frame_or_empty;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      parser_.clear();
+      if (!t_.write(f)) {
+        dead_ = true;
+        return false;
+      }
+      const uint32_t start = t_.now();
+      while (uint32_t(t_.now() - start) < reply_timeout_ms * 2) {
+        uint8_t b[256];
+        for (size_t n; (n = t_.read(b, sizeof b)) > 0;)
+          parser_.feed(b, n);
+        if (parser_.take(addr, code, reply))
+          return true;
+        t_.wait(1);
+      }
+    }
+    return false;
+  }
+  bool read_axis(uint8_t addr, int64_t &counts) {
+    std::vector<uint8_t> r;
+    if (!request(addr, 0x31, {}, r))
+      return false;
+    counts = mks::int48(r.data());
+    return true;
+  }
+  void send(const std::vector<uint8_t> &f, uint8_t code, uint32_t now) {
+    if (!t_.write(f)) {
+      dead_ = true;
+      return;
+    }
+    code_ = code;
+    pending_frame_ = f;
+    sent_at_ = now;
+    busy_ = true;
+  }
+  void finish(const std::vector<uint8_t> &d, uint32_t now) {
+    if (code_ == 0xF5) {
+      const bool stop = pending_frame_[3] == 0 && pending_frame_[4] == 0;
+      if (d[0] == 0) { // run/stop refused: latched (only a timeout miss is transient)
+        samples_[axis_].fault = uint16_t(Fault::invalid);
+        samples_[axis_].valid = false;
+      } else if (stop) {
+        stop_sent_[axis_] = true;
+        stopping_ = true;
+      } else {
+        sent_[axis_] = in_flight_;
+      }
+      step_ = 1;
+      return;
+    }
+    const double c = double(mks::int48(d.data()));
+    auto &s = samples_[axis_];
+    still_[axis_] = s.valid && std::abs(c - s.encoder) <= 4 ? still_[axis_] + 1 : 0;
+    const auto &j = j_[axis_];
+    if (homed_ && !stop_requested_ && !stopping_ && j.follow_rad > 0 && s.fault != uint16_t(Fault::invalid) &&
+        std::abs(c - double(target_[axis_])) > j.follow_rad * j.counts_per_rad())
+      s.fault = uint16_t(Fault::following); // latched; Bridge then sees !measured and stops all
+    if (s.fault == uint16_t(Fault::following)) { // keep reading so the stop can be confirmed
+      s.encoder = c, s.stamp = now, s.valid = true;
+    } else if (s.fault == 0 || s.fault == uint16_t(Fault::driver)) { // a reply clears a transient miss
+      s = {c, now, 0, true};
+    }
+    advance();
+  }
+  void advance() {
+    step_ = 0;
+    axis_ = (axis_ + 1) % joints;
+  }
+
+  Transport &t_;
+  std::array<MksJoint, joints> j_;
+  mks::Parser parser_;
+  std::array<Sample, joints> samples_{};
+  std::array<int64_t, joints> target_{}, sent_{};
+  int64_t in_flight_{0};
+  std::array<uint16_t, joints> rpm_{};
+  std::array<int, joints> sign_{};
+  std::array<bool, joints> stop_sent_{};
+  std::array<unsigned, joints> still_{};
+  std::vector<uint8_t> pending_frame_;
+  size_t axis_{0};
+  int step_{0};
+  unsigned retries_{0};
+  uint8_t code_{0};
+  uint32_t sent_at_{0}, last_command_{0};
+  bool busy_{false}, homed_{false}, dead_{false}, stop_requested_{false}, stopping_{false};
+};
+} // namespace ar4

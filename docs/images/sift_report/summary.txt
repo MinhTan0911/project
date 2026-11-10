@@ -1,0 +1,23 @@
+scene keypoints: 2248 (upscale x2), 503 without upscale
+template front: 648x245 px, 726 keypoints
+template back: 659x257 px, 710 keypoints
+template long_a: 665x187 px, 1126 keypoints
+template long_b: 669x191 px, 604 keypoints
+template end_a: 257x178 px, 236 keypoints
+template end_b: 161x113 px, 211 keypoints
+round 1:
+  front   ratio-test matches   97  inliers   79  ACCEPTED
+  back    ratio-test matches   75  inliers   27  fewer inliers than another face
+  long_a  ratio-test matches   16  inliers    0  too few ratio-test matches
+  long_b  ratio-test matches   20  inliers    5  inliers < min_inliers
+  end_a   ratio-test matches    8  inliers    0  too few ratio-test matches
+  end_b   ratio-test matches    2  inliers    0  too few ratio-test matches
+round 2:
+  front   ratio-test matches   28  inliers   14  inliers < min_inliers
+  back    ratio-test matches   58  inliers   32  ACCEPTED
+  long_a  ratio-test matches   18  inliers    0  too few ratio-test matches
+  long_b  ratio-test matches   19  inliers    0  too few ratio-test matches
+  end_a   ratio-test matches   16  inliers    0  too few ratio-test matches
+  end_b   ratio-test matches    3  inliers    0  too few ratio-test matches
+detections: 2
+node debug view: saved

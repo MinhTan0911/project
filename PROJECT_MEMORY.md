@@ -1,0 +1,141 @@
+# Project memory — AR4 bin picking
+
+Cập nhật: **2026-11-10 14:50, Asia/Ho_Chi_Minh**. File memory duy nhất của `/home/tan/f_project`; quy tắc ở [AGENTS.md](AGENTS.md).
+Kết quả test ghi ở đây là bằng chứng lịch sử, không phải kết quả của phiên mới.
+Bản đầy đủ trước khi rút gọn: `backups/PROJECT_MEMORY_full_2026-10-23.md.gz` (log 10-02 → 10-22, Codex, J1/manual/Tê 42), `backups/PROJECT_MEMORY_full_2026-11-10.md.gz` (thêm log perception 10-22 → 10-23) (`zcat` khi cần).
+
+## 1. Trạng thái và quyết định hiện hành
+
+- ROS 2 Jazzy, Ubuntu 24.04; robot **AR4 mk3** (user 2026-11-10) 6 DOF `joint_1`…`joint_6`. Gốc workspace không có git (`src/ros2_astra_camera` có git riêng).
+- **PC/MoveIt2/JTC:** IK/FK, collision, lập/lấy mẫu quỹ đạo, đổi đơn vị motor. **Teensy 4.1:** USB, RS485, setpoint/feedback, limit/E-stop/timeout. **MKS:** đóng vòng motor. Không IK/PID/planner trên Teensy.
+- Hoãn phanh. Chỉ test mock và compile firmware; **chưa flash, homing hay chạy robot**.
+- Camera Astra Pro eye-to-hand, vị trí hiện **tạm** (sát tường). Ảnh màu qua UVC (MJPEG 1280×720@30/15), depth 640×480 qua OpenNI, chưa đăng ký depth↔màu.
+- **Pipeline perception (user chốt 2026-10-22):** frame màu → ROI pixel → pre-processing (trừ nền tùy chọn + CLAHE) → SIFT + homography (`sift_detector_node`, template `models/milk`, hộp sữa Vinamilk 6 mặt) → PPF + ICP (chưa làm; giữ lib `input_validator`/`preprocessor` để lọc cloud).
+- Vật PPF trước đó: tê Ø27 (ID 27, OD 33, STL `/home/tan/Downloads/1_ongnhuaT.STL`, chưa copy vào workspace) đã thay hẳn Tê 42 (đã xóa). Vật detect hiện tại: hộp sữa Vinamilk.
+- Build cả workspace: `colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release` (chạy trong `bash`; shell mặc định là zsh).
+
+## 2. Phần đã triển khai
+
+**Điều khiển robot (2026-11-10, gốc Annin `ar4_ros_driver` main/Jazzy)** — `src/annin_ar4_description` (URDF mk3, J6 = `l6_length` 41 mm nguồn duy nhất, mesh ar4_mk5, không gripper), `src/ar4_custom_ik_plugin` (IK giải tích từ project cũ), `src/annin_ar4_moveit_config` (MoveIt, tip `ee_link`, `demo.launch.py` chạy trên MksSystem **mock**, test `test_urdf_consistency`), `src/ar4_hardware/urdf/ar4_mks.urdf.xacro` (URDF + ros2_control MksSystem). DH chuẩn d1 −169.78, a1 64.15, a2 305, d4 222.94, tool_z 41 mm.
+
+**Hardware/mock** — [src/ar4_hardware](src/ar4_hardware/README.md), chi tiết [verification.md](src/ar4_hardware/docs/verification.md):
+- Plugin `ar4_hardware/MksSystem` (Jazzy 4.48.0), worker riêng không chặn `read()/write()`, mock/JTC 60 Hz.
+- Giao thức USB riêng của project (frame 128 B, CRC32, session/sequence/deadline, ACK/NACK); bridge dùng chung firmware+mock: watchdog, limit/E-stop, không tự reset, reconnect không replay.
+- Mock có động học/trễ, không echo lệnh. `/joint_states`, `/diagnostics`. Chuyển đổi đơn vị bằng bảng (cả J5 phi tuyến), giá trị synthetic. URDF mock chỉ là fixture.
+- Firmware [firmware/README.md](firmware/README.md): backend `UnverifiedBus` cố ý tắt (không RS485, không ARM). Test J1 riêng: [tests/j1_bench](tests/j1_bench/README.md), P0/P1 pass host + compile, P2–P4 chưa thử.
+
+**Tool MKS qua USB-RS485 (PC trực tiếp, không qua Teensy)** — `scripts/mks_tool.py` (GUI Tkinter 6 trục, `--mock`), `scripts/mks_rs485.py` (codec FA/FB + `dump`), `scripts/test_mks_rs485.py`; cách dùng ở [hardware_identification.md](src/ar4_hardware/docs/hardware_identification.md). Đã `dump` đọc thật 2026-11-10 (chưa Write/Motion).
+
+**Perception** — `src/ar4_perception`: `sift_detector` lib + node + 5 gtest, `config/sift_detection.yaml` (`roi_px: [438,56,414,404]` (đo lại 2026-10-23 lần 2, thùng đã dời; `data/sift_background.png` không còn khớp)), `launch/sift_detection.launch.py`, `scripts/capture_template.py` (chụp template, phím `b` chụp nền → `data/sift_background.png`). Backup bản 3D cũ: `backups/ar4_perception_2026-10-22.tar.gz`. Dữ liệu mô phỏng tê Ø27 (có nhãn SIMULATED): `data/sim_tee27/`.
+
+**Camera driver** — `src/ros2_astra_camera`: launch `astra_pro_jazzy.launch.py` có arg `color_width/height/fps`, `uvc_camera_format` (mjpeg | yuyv 10/5 fps); đã sửa segfault khi mode UVC sai.
+
+## 3. Phần cứng
+
+- USB `Serial`; RS485: **user nối module TXD/RXD vào pin 21/20 = `Serial5` (RX5/TX5)** (2026-11-10; trước ghi `Serial1` RX0/TX1 — đã thay, firmware `ar4_mks_bridge`/j1_bench vẫn giả định Serial1), transceiver tự chuyển chiều.
+- LS J1…J6 pin **26,27,28,32,30,31** (`INPUT_PULLDOWN`, HIGH = chạm, không phát hiện đứt dây). E-stop pin **39** `INPUT_PULLUP` LOW-active.
+- J1/J3/J5 Servo42D; J2 Servo57D; J4 Servo28D; J6 Servo35D. Manual RS485 V1.0.6 ở `src/ar4_hardware/docs/vendor/` (áp dụng cả 28D/35D; dấu CW/CCW trong manual không nhất quán). Daisy-chain 1 bus qua adapter FT232R `/dev/ttyUSB0`; **đã đọc bằng tool 2026-11-10: addr 1..6 (J1..J6), 115200, cả 6 trả lời**, tất cả Mode = CR_vFOC. Chưa xác minh firmware, dấu/zero/gearing/limits, quan hệ vít me J5.
+- User không có manual/firmware revision; agent tự tìm, không bắt user tìm.
+- UVC màu không có điều khiển focus (ống kính cố định); chỉ có brightness/contrast/sharpness/WB/…
+
+## 4. Kiểm chứng (lịch sử)
+
+- `ar4_hardware`: 17 unit + 6 kịch bản JTC + 6 fault case pass (2026-10-02); 2026-11-10 colcon test 36/36 pass sau khi nới bảng mock ±3.2 rad. Firmware Teensy compile OK, không upload; toolchain ở `/tmp` có thể đã mất.
+- 2026-10-23: rebuild cả workspace OK; `colcon test` ar4_perception + ar4_hardware 52 test, 0 lỗi.
+- Test DDS cần quyền host (sandbox chặn socket).
+
+## 5. Việc còn lại
+
+- Perception: gắn cam cố định → đo lại ROI, chụp lại nền màu/depth → trừ nền bằng depth (bóng đổ lọt mask màu; nửa dưới thùng mất depth ở vị trí tạm, nghi phản xạ IR) + căn depth↔màu → PPF. Đánh giá nhiều tư thế/mặt; nhiều vật (detector hiện chỉ trả 1 mặt tốt nhất); khóa auto exposure/WB; calib intrinsics 720p (`rgb/camera_info` cy=479.5 sai); ý tưởng ArUco 4 góc thùng để ROI tự bám (chưa làm).
+- Driver: service UVC (`CHECK_NOTNULL` ~dòng 529/601) vẫn có thể crash nếu gọi sau khi mode bị từ chối; README driver chưa ghi arg mới. Cảnh báo OpenNI priority do `ulimit -r`=0 (cần sudo, chưa sửa).
+- MKS tool: đối chiếu vài giá trị dump với màn hình driver; Mode đang CR_vFOC (xung) → muốn chạy qua RS485 phải đổi SR_*. Chưa thử Write/Motion.
+- Điều khiển: đo thật độ dài J6 (tâm trục J5 → mặt bích) và các khâu; dấu/zero khớp ↔ encoder MKS; limit thật; TCP giác hút (hiện chỉ `ee_link`); chọn backend thật (Teensy bridge có giám sát vs PC trực tiếp — chưa quyết).
+- Hardware: USB serial thật, codec MKS thật, homing phía PC, calibration, tolerance JTC thật, scene AR4; chưa thử encoder/stop/setpoint thật.
+- Suction cho tê Ø27 chưa tính lại (khuyến nghị cũ cho Tê 42 đã bỏ).
+
+## 6. Nhật ký gần đây
+
+Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tra đã chạy; giới hạn; bước tiếp`.
+
+(Log 2026-10-22 → 10-23 về perception đã chuyển vào `backups/PROJECT_MEMORY_full_2026-11-10.md.gz`.)
+
+### 2026-11-01 — Ngưỡng riêng cho end_a/end_b
+- Yêu cầu (ý thầy): scale end_a/end_b cùng cỡ các mặt khác, dùng knn + threshold riêng cho 2 end; mặt khác threshold riêng.
+- Đổi: `models/milk/end_b.png` ×1.6 (161×113 → 258×181, gốc `backups/end_b_2026-10-23_161x113.png`); end_a 257×178 đã cùng tỉ lệ (end ≈ cao front × cao long), giữ nguyên. `SiftConfig::face_min_inliers` (map) + param `face_min_inliers` song song `faces` (yaml `[20,20,20,20,10,10]`); `scripts/sift_report_images.py` theo cùng luật; gtest `FaceMinInliersOverridesOnlyThatFace`; README.
+- Quyết định: knn(k=2)+ratio có sẵn, không viết matcher mới; không phóng end lên ~650 px (×2 làm inlier sai end_a 5 → 9). Chưa làm "gom cụm keypoint" kiểu vote không homography.
+- Kiểm tra: đo offline trên `docs/images/sift_report/00_frame_raw.png` (không có end ngửa): inlier sai end_a 5, end_b 0 (scale 1.6). Build Release ar4_perception OK, 8/8 test SIFT pass; node chạy với yaml thật đọc `face_min_inliers` = [20,20,20,20,10,10], không lỗi.
+- Lưu ý: pre-check cần ≥ 10 ratio match → end_b (2–3 match live) vẫn không tới RANSAC; ý "gom cụm + knn + threshold" của thầy chưa rõ (vote theo cụm không homography, hay ngưỡng khoảng cách tuyệt đối) → đã hỏi user.
+- Giới hạn: ngưỡng 10 dựa trên 1 frame; chưa thử live với mặt end ngửa (end trong scene rất nhỏ, ratio match 2–16).
+- Tiếp: user đặt hộp ngửa end → chạy `scripts/sift_report_images.py`, chỉnh ngưỡng end; nếu vẫn ít inlier thì chụp lại template end gần hơn hoặc thử vote theo cụm.
+- 2026-11-01 (sau): thầy yêu cầu scale end **bằng đúng kích thước front cả dài lẫn rộng** (kéo giãn không đều). Thêm `SiftConfig::stretch_to_front` + param/yaml `stretch_to_front: [end_a, end_b]`: resize template end về cỡ front (648×245) để detect SIFT rồi chia tọa độ keypoint về cỡ gốc (homography/aspect/kích thước vẫn theo mặt thật). Trả `end_b.png` về bản gốc 161×113 (bỏ ×1.6). Script report theo cùng luật. gtest `StretchedEndKeepsItsOwnSize` (đổi test: end_a thật dán 0.8 **không detect được** khi kéo giãn). Build OK, 9/9 test SIFT pass; node đọc param OK.
+- Đo offline: end_a giãn kém hơn (48 → 25 ratio match trên ảnh tổng hợp; ở cỡ thùng 16–17 → 6–10 inlier), end_b khá hơn chút (0–4 → 5); inlier sai trên frame thật không đổi (≤ 6). Đang bật theo yêu cầu; tắt bằng `stretch_to_front: []`. Cần so sánh live bật/tắt với mặt end ngửa.
+
+### 2026-11-01 14:20 — Chụp lại end_a/end_b + so sánh detector (SURF)
+- Yêu cầu: chụp lại end_a/end_b rồi scale; thầy gợi ý chuyển SURF (cân bằng tốc độ/độ chính xác).
+- Đổi: `models/milk/end_a.png` 266×186 (214 kp), `end_b.png` 320×234 (95 kp, mờ, nhiều nền trắng); bản cũ `backups/end_{a,b}_2026-10-23.png`. Scale vẫn bằng `stretch_to_front` lúc chạy (không sửa file). Frame đo lưu `data/bench_frame_2026-11-01_end_a_up.png` (4 hộp, 1 hộp đứng end_a ngửa ở góc trên trái).
+- SURF: OpenCV hệ thống 4.6 (Ubuntu dfsg) **không có `xfeatures2d`** → muốn SURF phải build OpenCV+contrib NONFREE từ source, lệch với cv_bridge/ROS. Chưa làm, hỏi user.
+- Benchmark Python, frame trên, ROI, upscale 2, CLAHE, ratio 0.75 (mặt/ratio-match/inlier): SIFT detect 156 ms, front 85/70, long_b 52/47, back 48/20 (sai vị trí), end_a 12/7, end_b 3/0. AKAZE 79 ms, front 47/43, long_b 38/32, end_a 2/0. BRISK 61 ms, front 48/43, long_b 27/22, end 0. ORB(5000) 482 ms, kém hơn. SIFT+stretch: end_a 14/5 (kém hơn 12/7).
+- end_a: 11/12 ratio match nằm đúng vùng mặt end (upscale 3: 14/20) nhưng RANSAC chỉ 7 inlier (< 10) → ủng hộ ý "gom cụm match + ngưỡng" thay homography cho end. Chưa làm.
+- Camera vẫn đang chạy nền (start_camera.sh 1280×720). Chưa build/test lại (không đổi code).
+- 14:40: end_b chụp lại từ **ảnh điện thoại** (user gửi, 3072×4080): cắt mặt end (x 1052–2310, y 1578–2502, gồm viền sọc), INTER_AREA về 266×195 (cùng px/mm với end_a 266×186). 599 kp (có CLAHE) vs 266 của bản Orbbec mờ (`backups/end_b_2026-11-01_orbbec_320x234.png`). Frame bench (không có end_b ngửa): end_b 0/0 match sai, có stretch 6/4. Lưu ý: template từ đt khác màu/độ nét so với cam → cần thử live với end_b ngửa.
+
+### 2026-11-01 15:00 — Tắt stretch + thử ý thầy "knn → nhóm đặc trưng → tìm scale → đưa về cùng scale" cho 2 mặt end
+- User: tắt `stretch_to_front` (yaml `[]`, code giữ). Frame mới `data/bench_frame_2026-11-01_both_ends_up.png`: hộp đứng end_a (ROI ~(75,135)) và end_b (~(182,128)).
+- Prototype Python (scratchpad, chưa vào C++): (1) knn+ratio toàn ROI ×2 → gom match theo vị trí (R 60 px) → scale = median(size kp scene/template); (2a) thu template về scale đó, match lại trong vùng; (2b) cắt vùng scene 120 px quanh end, phóng ×2–6, match.
+- Kết quả: vòng 1 định vị đúng nhóm cả 2 end nhưng chỉ 5 (end_a) / 4 (end_b) match; frame không có end vẫn ra nhóm sai end_a 8 match. (2a) không tăng. (2b) mặt end thật: ratio 0.75 → 9–22 match / 4–9 inl; ratio 0.85 → 32–55 / 9–15 inl. Vùng KHÔNG có end cùng cỡ: ratio 0.75 → tới 14 match / 5 inl (hộp nằm có viền sọc giống end_a); ratio 0.85 → 11–45 / 6–12 inl. **Không tách được đúng/sai bằng ngưỡng** ở độ phân giải hiện tại (mặt end ~60–70 px).
+- Không sửa code C++; không build lại (chỉ đổi yaml, symlink-install).
+- Tiếp (chờ user/thầy): đưa cam gần hơn/độ phân giải cao hơn cho mặt end, hoặc nhận hộp đứng bằng hình học (depth/footprint nhỏ) rồi dùng SIFT chỉ phân biệt end_a/end_b trong vùng đó.
+
+- 15:20: thảo luận model 3D + texture + SIFT (PnP): frame both_ends, match mọi template rơi vào hộp đứng end_a 19 (riêng end_a 5), end_b 8 (riêng 4), sàn 0 — chưa lọc hình học. Đề xuất: calib intrinsics 720p trước, đo kích thước hộp, thử PnP offline Python rồi mới vào C++. Chờ user chọn. Cửa sổ capture_template đã đóng; camera vẫn chạy nền.
+
+### 2026-11-01 16:00 — Model 3D hộp sữa có texture
+- Yêu cầu: làm model 3D hộp sữa có texture (để SIFT + PnP sau). Webcam mới chưa nhận (không có `/dev/video*`, USB chỉ có Jieli audio/HID); đã tắt node Astra (đang chờ thiết bị).
+- Kích thước user đo: **120 × 45 × 30 mm** (hộp 180 ml); khớp tỉ lệ template 669:245:187.
+- Thêm `models/milk/box_model.yaml` (size + góc TL/TR/BL 3D của từng template, khung: gốc tâm hộp, x dài end_a(-60, đáy sọc)→end_b(+60, nắp hàn), front z=+15), `scripts/build_box_model.py` (kiểm tra: góc nằm trên mặt hộp, vuông, pháp tuyến ra ngoài, tỉ lệ khớp template ±15%, không trùng mặt; `template_to_box()` pixel→mm cho PnP; xuất `models/milk/box.obj` + `box.mtl` dùng PNG template làm texture; render `docs/images/box_model/box_model_views.png`).
+- Kiểm tra: script chạy, self-check pass, 6/6 mặt OBJ pháp tuyến ra ngoài (sửa winding sai lần đầu). Chưa nạp thử bằng viewer (không có open3d/trimesh).
+- Chưa xác minh trên hộp thật: long_a ở cạnh trên front (y=-22.5) và chiều xoay trong mặt của end_a/end_b — user hẹn tự kiểm sau, sửa trong yaml rồi chạy lại.
+- Tiếp: user xác nhận bố cục; calib intrinsics 720p; thử PnP offline trên 2 frame lưu.
+
+### 2026-11-10 — Tool cấu hình 6 driver MKS qua USB-RS485
+- Yêu cầu: xem/sửa cấu hình cả 6 driver cùng lúc như tool hãng, đầy đủ chức năng; 6 driver daisy-chain, addr 1..6, 115200; lệnh motion có nhưng khóa (ARM + xác nhận); UI đơn giản.
+- Thêm `scripts/mks_rs485.py` (codec FA/FB checksum 8-bit, `Bus` có lock + bỏ qua frame lạ, đọc 0x47/0x48, ghi từng lệnh đơn nhóm theo mã lệnh, addr/baud ghi cuối, 9D chỉ ghi, `FakeSerial` mặc định manual, CLI `dump`), `scripts/mks_tool.py` (GUI Tkinter 1 cửa sổ: bảng 27+4 tham số × 6 trục, trạng thái live 0x48, Release/Restart từng trục, khung Motion F4/F5/F6/F3/92/91/80/3F khóa ARM, STOP ALL = F7 từng addr), `scripts/test_mks_rs485.py`; mục mới trong `src/ar4_hardware/docs/hardware_identification.md`.
+- Quyết định: không dùng 0x46 (byte Set 0 đọc ra FF), không MODBUS/FC/FD/FE/36/FF; Motion từ chối nếu Mode < SR_OPEN; dòng max 5200 mA cho 57D, 3000 cho 42D/28D/35D.
+- Kiểm tra: self-check pass (checksum 9 ví dụ manual, frame F6/F5 trùng manual, parse mặc định, frame rác/timeout, gói 90/9A/9D); GUI mock: đọc 6 trục, sửa → vàng, ghi → xanh, STOP ALL 6/6 xác nhận, chụp màn hình vừa 1411×945.
+- Giới hạn: **chưa gửi lệnh tới driver thật** (không có `/dev/ttyUSB*`); layout byte chưa xác minh trên firmware thật; tốc độ RPM theo manual chỉ đúng ở MStep 16/32/64.
+- Tiếp: user cắm adapter, chạy `dump`, đối chiếu màn hình driver.
+- 2026-11-10 (sau): user cắm adapter (FT232R, `/dev/ttyUSB0`), chạy `dump` (chỉ đọc). 6/6 driver trả lời ở 115200, addr 1..6. 0x47 khớp manual (34 B). **0x48 thật 28 B (manual 27) và lệnh 3B trả 2 byte** → sửa `parse_status` nhận 27/28; d0..d24 đối chiếu từng byte với lệnh đơn F1/31/32/33/34/35/39/3A khớp. Kết quả lưu `data/mks_config/before_2026-11-10.json`.
+- Cấu hình đọc được: tất cả Mode=2 CR_vFOC, MStep 16, Ma mặc định (1600/3200/1600/600/1600/800), Hold 50%, Dir CW, Stall protect chỉ J2 bật; HmTrig=1 + EndLimit=1 cho J1–J5 (J6 tắt), HmSpeed J1/J5=30 còn lại 60; En=0 (chưa enable), 3B = 2.
+- 2026-11-10 (sau): user đổi J2 sang SR_vFOC bằng tool → màn hình "Wrong" (stall protect). Đọc: mode=5, 3E=01 (xác nhận offset protect d26 trong 0x48), En=0, encoder −67884 counts (≈ −4.14 vòng motor, −1491°), error 0x39 = −212112 (≈ −1491°) → trục motor J2 đã quay ~4 vòng sau khi đổi mode (nghi tay J2 sụt do trọng lực hoặc driver tự enable). Chưa gửi lệnh 3D; khuyên đỡ tay rồi Restart/tắt-bật nguồn J2 thay vì Release (sợ tự kéo về đích cũ).
+- 2026-11-10 (sau): J2 kêu ù sau khi user lắc. GUI chiếm cổng → script không đọc được (2 process cùng `/dev/ttyUSB0`). Sau khi đóng GUI, đọc: **cả 6 trục mode 5 SR_vFOC**, encoder đều 0 (đã khởi động lại); J1,J3–J6 En=1 (đang giữ, En active L); **J2 En=0, protect=1** (stall protect lại bật, chỉ J2 cấu hình protect=1), err 0.5°. Chưa gửi lệnh ghi/motion.
+- 2026-11-10 (sau): adapter FT232R rớt USB ~6 lần/30 phút rồi bus im hẳn (0 byte, cả 6 trục) → user bỏ adapter, chuyển sang Teensy làm cầu USB↔RS485. Thêm sketch `tests/mks_passthrough/mks_passthrough/mks_passthrough.ino` (chuyển byte thuần USB↔`Serial5` 115200, không lệnh riêng; tool dùng `/dev/ttyACM0`). Máy chưa có `arduino-cli`/core Teensy → chưa compile, chưa flash (chờ user cho phép cài + nạp). J2 kêu ù chưa rõ nguyên nhân (cơ khí hay điện), chưa đo lại.
+- 2026-11-10 13:3x: cài core teensy:avr 1.62.0 bằng arduino-cli trong AppImage IDE (`/home/tan/AppImages/arduino_ide.appimage`, giải nén vào scratchpad); sketch passthrough compile OK (Teensy 4.1, usb=serial). User tự cài udev rule + nạp. **Qua `/dev/ttyACM0` đọc đủ 6 trục ổn định** (100/100 reply, ~95 Hz poll), lưu `data/mks_config/via_teensy_2026-11-10.json`. Tất cả SR_vFOC, En=1; J2 Stall protect đã tắt (user).
+- J2 kêu ù: encoder dao động liên tục −10..107 counts (~2.6° motor p-p, 119 lần đổi chiều/2 s, tần số > 45 Hz bị alias), err tới 2.4°; J1/J3 đứng yên tuyệt đối → vòng điều khiển J2 tự dao động (limit cycle). Nghi: rơ/lỏng cơ khí (khớp nối/puly trượt trên trục motor — trước đó encoder trôi 4 vòng) hoặc calib encoder sai. Chưa gửi lệnh ghi/motion.
+
+### 2026-11-10 14:50 — Phần điều khiển robot mới (mk3, mock) từ Annin `ar4_ros_driver` + IK project cũ
+- Yêu cầu: đọc điều khiển robot ở `/home/tan/project`, lấy repo Annin (main = Jazzy) làm gốc, chú ý mâu thuẫn độ dài J6 MDH↔URDF. User chốt: **mk3**, "động lực học" = **động học**, phase **chỉ mock**, TCP **chỉ `ee_link`**.
+- Mâu thuẫn tìm được (so FK 500 tư thế): model MATLAB MDH cũ J6 = 36.25+47.75 = **84 mm** (URDF 41 mm → lệch 43 mm); `kinematics.yaml` MoveIt cũ đang load d4 = **222.64** (URDF 222.94 → lệch 0.30 mm); test roundtrip cũ chỉ kiểm default `.hpp` nên không bắt được. Upstream hardcode joint_6 0.041, không dùng `l6_length`; upstream mk3 thiếu mesh (26 file) và mk5 thiếu `Link_5/6_Col.STL`.
+- Thêm: `src/annin_ar4_description` (copy upstream, chỉ mk3, mesh ar4_mk5 + 2 Col STL từ project cũ, joint_6 đọc `l6_length`, bỏ gripper/gazebo/ros2_control cũ), `src/annin_ar4_moveit_config` (bỏ gripper/servo/moveit.launch hardware; kinematics.yaml DH đúng; joint_limits 30°/s, 15°/s² mock; demo.launch dùng MksSystem mock, arg `use_rviz`; gtest `test_urdf_consistency`), `src/ar4_custom_ik_plugin` (copy, README mới), `src/ar4_hardware/urdf/ar4_mks.urdf.xacro`. Sửa `ar4_hardware`: bảng mock ±3 → ±3.2 rad (J4/J6 ±π), README; `physical_calibration.yaml` RS485 = Serial5 pin 21/20; `decisions.md` URDF/joints → PARTIAL.
+- Kiểm tra: build Release 4 gói OK; `test_urdf_consistency` 3/3 (plugin FK vs URDF ≤ 0.01 mm, d4 222.64 bị bắt, IK roundtrip ≥ 95%); `ar4_hardware` 36/36; E2E headless `demo.launch.py use_rviz:=false`: /compute_fk → /compute_ik |dq| 4.4e-6 rad, MoveGroup plan+execute code 1, /joint_states tới đích ±0.001 rad.
+- Giới hạn: không chạm phần cứng (J2 vẫn limit cycle). `move_group` segfault lúc tắt trong `rclcpp::Executor::~Executor` (sau khi chạy xong; chưa kiểm có xảy ra với KDL không). RViz chưa mở thử. 41 mm và mọi kích thước là CAD Annin, chưa đo.
+- Sau đó: tên robot URDF cố định `ar4` (SRDF `name:=ar4`) vì `$(arg ar_model)` ở thẻ robot lỗi khi chạy xacro không truyền arg; 24/24 mesh `file://` tồn tại; chạy lại E2E PASS, consistency 3/3.
+- Tiếp: user đo J6/khâu; quyết backend thật; TCP giác hút; scene (thùng, cam, portal).
+
+### 2026-11-10 15:10 — Calib ChArUco bước 1–2 (camera + script, chưa dùng robot)
+- Yêu cầu: làm bước 1 (bảng + intrinsics) và 2 (script hand-eye, thử offline); hỏi A4 có ổn không; bước 4 user nói J2 đã sửa config MKS, file ở `data/mks_config/rs485_mks_driver_10_11.json` (user ghi nhầm `tests/data`).
+- Thêm `scripts/charuco_calib.py`: `board` (A4 ngang 300 dpi PNG + PDF đúng khổ, DICT_4X4_50 7×5, ô 36 mm, marker 27 mm), `capture` (xem live, SPACE lưu ảnh; `--robot` lưu thêm TF base_link→ee_link), `intrinsics` (→ yaml camera_info ROS, tên `rgb_camera`), `handeye` (eye-to-hand bằng `cv2.calibrateHandEye` PARK với ee_T_base, in lệnh static TF + độ phân tán ee→board), `selftest`. File bảng: `data/calib/charuco_a4_7x5_36mm.{png,pdf}`. Launch Astra thêm arg `color_info_url`.
+- Lưu ý OpenCV 4.6: frame board y hướng xuống (ban đầu render tổng hợp sai → lệch 180 mm, đã sửa).
+- Kiểm tra: `selftest` PASS trên ảnh render 1280×720 (fx 1000): intrinsics 15/15 view, rms 0.17 px, fx 1003.5; pose bảng 0.9 m lệch 1.1 mm; hand-eye 15 mẫu (nhiễu robot 0.5 mm) lệch 1.2 mm / 0.14°. PDF MediaBox 841.92×595.2 pt = A4. Chưa chạy `capture`/`intrinsics` với camera thật.
+- Config MKS mới: cả 6 SR_vFOC, J2 ma 3000 hold 80%, endlimit tắt cả 6, J6 hmtrig Low. Không chứa tỉ số truyền/dấu/zero. Firmware cũ (bảng Annin "MK4-Camera", không chắc đúng mk3): motor rev/joint rev = 76.8, 30, 19.2, 56, 9.837 (J5 vít me, tuyến tính hóa), 14.
+- **Quyết định user 2026-11-10: backend = codec MKS trên PC (plugin) + Teensy passthrough có an toàn tại chỗ** (Teensy theo dõi E-stop/limit/mất USB → tự gửi F7 tới 6 trục và chặn lệnh). Tỉ số truyền: user có số riêng cho mk3 (khác bảng cũ), chưa gửi.
+- Tiếp: user in bảng, đo 1 ô, chụp ≥ 15 ảnh → `intrinsics`; user gửi tỉ số truyền → làm backend.
+
+### 2026-11-10 16:00 — Backend MKS thật (PC codec + Teensy passthrough an toàn), homing bằng công tắc trên driver
+- Yêu cầu: làm backend dựa trên config MKS đã lưu; user chọn homing = công tắc trên driver MKS (0x91) rồi về 0 như upstream; tỉ số truyền theo bảng Annin user gửi (76.8, 30, 19.2, 56, 9.837, 14; **J5 tuyến tính**: vít me 8 mm kéo đai trên puly r 12.525 mm — memory cũ ghi J5 phi tuyến là sai).
+- Thêm `ar4_hardware/include/ar4_hardware/{mks_codec,mks_bus,serial_port}.hpp`, `config/mks_mk3.yaml`, `test/test_mks.cpp` (11 gtest, driver giả lập thời gian ảo), `scripts/mks_sim.py` (6 driver giả trên pty). Sửa `system.cpp/hpp` (backend `mks`: tham số bắt buộc, kiểm limit từng khớp trong write(), chờ homing ở configure), xacro (`backend:=mks`, `mks_config`, `port`), `demo.launch.py` (arg `backend`, `port`), firmware `tests/mks_passthrough` (E-stop pin 39, watchdog 250 ms sau lệnh motion, đóng cổng khi đang motion → F7 ×3 tới addr 1..6, khóa tới khi nhả E-stop + mở lại cổng), README, decisions.md (Protocols → PARTIAL).
+- Thiết kế: kiểm config trước (SR_vFOC, Respond on, **Active off**, Hm_Mode limit sw, EndLimit off); homing từng khớp; chiều trục đo khi homing (median delta), dấu = sign(home)·approach; về 0 = |home_deg| theo chiều rời công tắc (không phụ thuộc dấu home_deg); F5 tốc độ feed-forward ×1.2, giới hạn max_rpm; dừng = F5 speed 0 acc 0.
+- Lỗi tự bắt bằng test: setpoint đổi khi F5 đang chờ trả lời bị đánh dấu đã gửi → mất setpoint cuối; đã sửa (`in_flight_`).
+- Kiểm tra: build OK không warning; `ar4_hardware` 48/48, moveit_config 4/4; E2E `demo.launch.py backend:=mks port:=<pty mks_sim>`: homing 6 khớp ~60 s, IK |dq| 4.4e-6, MoveGroup code 1, joint_states tới đích ±0.001 rad; tắt sim → fault 11 (driver), controller_manager tắt hardware + controller. Firmware passthrough compile OK (Teensy 4.1, arduino-cli trong AppImage giải nén ở scratchpad phiên khác), **chưa nạp**.
+- Giới hạn: chưa chạy trên robot. Config hiện tại của driver có **Active = on** → backend sẽ từ chối tới khi user tắt Active (tool). Chưa xác minh: công tắc thật trên IN_1 từng driver, góc/dấu home so với RViz, J2/J3 dưới trọng lực khi homing, F7 có giữ trục không, thời gian vòng bus thật (ước ~20 ms/6 trục).
+- Tiếp: user nạp firmware passthrough mới; tắt Active trên 6 driver; thử homing từng khớp có người canh E-stop (cần user cho phép chạy robot).
+- 16:20 (sau review): homing dừng ngay khi kẹt trước công tắc (đứng yên 0.6 s mà axis ≠ 0) hoặc không chạy sau 1.5 s, hoặc đi < 1/4 vòng; test `HardStopBeforeSwitchHaltsQuickly` (12/12 pass). `mks_mk3.yaml`: home_timeout theo HmSpeed thật (J1 220 s, J2 20, J3 25, J4 170, J5 55, J6 25), max_rpm ≥ 1.3× tốc độ MoveIt 30°/s (500/200/150/400/100/100). Firmware: đóng cổng/watchdog chỉ trip nếu có lệnh motion trong 2 s gần nhất (chưa biết F7 giữ hay nhả trục); compile OK. E2E sim lại với J1 2.5 rad, J4 2.0, J6 2.5: PASS. mks_tool chỉ poll khi bật Live → jog phải bật Live.
+- Thứ tự bring-up đề xuất cho user (cần user cho phép từng bước chạy thật): tắt Active 6 driver → bấm tay từng công tắc xem `io` đổi (xác nhận công tắc nối IN_1 driver, memory mục 3 vẫn ghi công tắc nối Teensy 26–32) → 1 khớp: 0x91 từ tool, axis cuối ≈ 0; thử F7 giữ hay nhả trục → nạp firmware mới → `backend:=mks` tốc độ thấp, tay trên E-stop.

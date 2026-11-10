@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>ar4_hardware</name><version>0.1.0</version>
+  <description>AR4 PC-planned MKS bridge, guarded firmware contract and dynamic mock</description>
+  <maintainer email="tan@example.com">Tan</maintainer><license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend version_gte="4.48.0">hardware_interface</depend><depend>pluginlib</depend>
+  <depend>rclcpp</depend><depend>rclcpp_lifecycle</depend><depend>diagnostic_msgs</depend><depend>std_msgs</depend>
+  <exec_depend>controller_manager</exec_depend><exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend><exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>annin_ar4_description</exec_depend><exec_depend>xacro</exec_depend>
+  <exec_depend>launch_ros</exec_depend><exec_depend>ament_index_python</exec_depend>
+  <test_depend>ament_cmake_gtest</test_depend><test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>launch_testing_ros</test_depend><test_depend>rclpy</test_depend><test_depend>control_msgs</test_depend>
+  <test_depend>trajectory_msgs</test_depend><test_depend>sensor_msgs</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

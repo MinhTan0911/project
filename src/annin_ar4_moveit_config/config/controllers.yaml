@@ -1,0 +1,18 @@
+/**/move_group:
+  ros__parameters:
+    moveit_simple_controller_manager:
+      controller_names:
+        - joint_trajectory_controller
+
+      joint_trajectory_controller:
+        action_ns: follow_joint_trajectory
+        type: FollowJointTrajectory
+        default: true
+        joints:
+          - $(var tf_prefix)joint_1
+          - $(var tf_prefix)joint_2
+          - $(var tf_prefix)joint_3
+          - $(var tf_prefix)joint_4
+          - $(var tf_prefix)joint_5
+          - $(var tf_prefix)joint_6
+

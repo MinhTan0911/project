@@ -1,0 +1,23 @@
+newmtl front
+Kd 1 1 1
+map_Kd front.png
+
+newmtl back
+Kd 1 1 1
+map_Kd back.png
+
+newmtl long_a
+Kd 1 1 1
+map_Kd long_a.png
+
+newmtl long_b
+Kd 1 1 1
+map_Kd long_b.png
+
+newmtl end_a
+Kd 1 1 1
+map_Kd end_a.png
+
+newmtl end_b
+Kd 1 1 1
+map_Kd end_b.png

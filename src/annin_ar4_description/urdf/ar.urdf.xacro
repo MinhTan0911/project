@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!-- Arm only (no gripper, no ros2_control). ros2_control for the MKS backend lives in
+     ar4_hardware/urdf/ar4_mks.urdf.xacro. -->
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="$(arg ar_model)">
+  <xacro:arg name="ar_model" default="mk3" />
+  <xacro:arg name="tf_prefix" default="" />
+
+  <xacro:include filename="$(find annin_ar4_description)/urdf/ar_macro.xacro"/>
+
+  <link name="world" />
+  <xacro:ar_robot
+    tf_prefix="$(arg tf_prefix)"
+    parent="world"
+    robot_parameters_file="$(find annin_ar4_description)/config/$(arg ar_model).yaml"
+  >
+    <origin xyz="0 0 0" rpy="0 0 0" />
+  </xacro:ar_robot>
+</robot>
