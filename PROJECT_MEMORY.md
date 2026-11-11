@@ -188,3 +188,7 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 ### 2026-11-11 — Dump cấu hình sau khi sửa (chỉ đọc)
 - `data/mks_config/after_fix_2026-11-11.json`. J1–J5 đạt mọi điều kiện kiểm khi khởi động của backend: Mode 5, Respond 1, Active 0, HmTrig 1, Hm_Mode 0, EndLimit 0. J6 HmTrig 0 (đang bị bỏ qua). Stall protect 0 cả 6. HmSpeed J1/J3/J4/J5 = 30, J2/J6 = 60 RPM; HmDir J3/J6 = 0, còn lại 1. Tất cả en = 1, không có cờ protect.
 - Thời gian homing xấu nhất ước tính (đi hết hành trình ở HmSpeed): J1 ~145 s (timeout 220), J4 ~112 s (170), J2 ~11 s (20), J3 ~15 s (25), J5 ~12 s (55). Đều đủ.
+
+### 2026-11-11 — Nạp firmware Teensy (user cho phép)
+- Nạp `tests/mks_passthrough` lên Teensy 4.1 (usb5/5-2) bằng arduino-cli của Arduino IDE AppImage (`/tmp/.mount_arduin*/resources/app/lib/backend/resources/arduino-cli`), FQBN teensy:avr:teensy41. Upload OK.
+- Kiểm tra: `mks_rs485.py dump` qua /dev/ttyACM0 sau khi nạp đọc được cả 6 driver (chỉ đọc). Encoder không đổi so với dump trước, không có cờ protect. Chưa thử E-stop chân 39 và watchdog.
