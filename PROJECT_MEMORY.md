@@ -153,3 +153,8 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - Sửa: `mks_codec.hpp` thêm `cfg_hmtrig = 17`; `MksBus::check_config` từ chối nếu HmTrig ≠ High; test `ConfigPrecheckRejectsActiveReports` kiểm thêm thông báo J6; `scripts/mks_sim.py` trả HmTrig High; README.
 - Kiểm tra: ar4_hardware 50/50 trên `ROS_DOMAIN_ID=77`. Trên domain mặc định có 12 lỗi giả ở các test JTC launch, do phiên RViz mock đang chạy cùng domain phát /joint_states. Lưu ý: chạy test với domain riêng khi demo đang mở.
 - Tiếp: user sửa J6 HmTrig → High, tắt Active cả 6, đỡ tay máy, rồi (khi cho phép) thử 0x91 + F7 trên J6.
+
+### 2026-11-11 — Tỉ số truyền: user xác nhận theo hãng; J5 cần đo
+- User: tỉ số làm theo hãng, chỉ thay hộp số + motor (motor tương đương). J5 = NEMA17 + vít me lead 8 mm, kéo đai quấn quanh puly r 11.9 mm (đai 2.5). Bảng hãng: r hiệu dụng = 11.9 + 0.625 = 12.525 → 36.596°/vòng motor → 9.83711.
+- Đai quấn trên puly thì góc tỉ lệ thẳng với hành trình vít, nên tỉ số là hằng số (không phải xấp xỉ tuyến tính như ghi trước đây). Phần chưa chắc là bán kính hiệu dụng: +0.625 = đai/4. Nếu 2.5 mm là độ dày đai thì lý thuyết thường là r + dày/2 = 13.15 → 10.328 (lệch ~5%, ~5° trên 105°). Chưa đo.
+- Tiếp: đo J5 theo cách trong câu trả lời (đọc encoder 0x31 + đo góc, nhiều đoạn), nếu lệch thì sửa `ratio` J5 trong `config/mks_mk3.yaml`.
