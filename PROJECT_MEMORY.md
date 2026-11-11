@@ -171,3 +171,9 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - Encoder (° motor) / góc đọc: 89.6/100, 449.6/75, 809.6/40, 1169.6/0, 1529.6/−35. Góc 105° tại công tắc lấy theo manual, không đo.
 - Bỏ điểm đầu: hồi quy 4 điểm còn lại cho tỉ số 9.73, sai lệch ±1.5° → **khớp 9.837 (giữ nguyên)**; 10.33 kém khớp hơn. Điểm đầu lệch ~5° (bước 1 chỉ 25°): có thể do đọc sai, hoặc độ rơ ~10° khớp khi đảo chiều rời công tắc. Chưa kiểm độ rơ.
 - Encoder tăng thì góc trên thước giảm (từ 105 về −35). Chiều so với URDF/RViz chưa kiểm.
+
+### 2026-11-11 — F7 giữ trục; EndLimit giữ tắt
+- User thử trên bench (khớp đang thử J5): sau F7 (emergency stop) **trục vẫn giữ lực**, nên F7 trong firmware Teensy an toàn với tay máy không phanh (trừ khi mất nguồn). Khớp có trọng lực (J2/J3) chưa thử riêng.
+- Tắt EndLimit thì lệnh Rel trong GUI đi qua công tắc mà không dừng. Vẫn giữ tắt vì manual 1.0.6 (mục 24, 5.4): EndLimit=1 thì goHome chạm công tắc sẽ **nhả trục**; ngoài ra chỉ chặn đầu left (IN_2 chỉ có trên 57D). Khi chạy ROS, khớp được chặn bằng giới hạn URDF, kiểm tra range trong plugin (±0.2 rad) và kiểm tra sai lệch bám. GUI không có giới hạn mềm.
+- Ý tưởng chưa làm: backend đọc IN_1 khi stream, công tắc chạm sau homing thì báo lỗi (tốn thêm băng thông bus).
+- J6 tạm bỏ qua theo yêu cầu user. Backend homing cả 6 khớp (`home_order` 123456) nên chưa chạy được `backend:=mks` cho tới khi J6 xong.
