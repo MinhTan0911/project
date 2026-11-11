@@ -166,3 +166,8 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 ### 2026-11-11 — Script đo tỉ số J5
 - Thêm `scripts/j5_ratio_test.py`: đọc mode J5 (cần 5), đi trước +90° motor, rồi 4 bước +360° motor (F4, 20 RPM). Mỗi bước chờ motor dừng (0x48: encoder tới đích ±2° motor, rpm 0 ba lần liên tiếp), user nhập góc thước đo, in tỉ số từng bước + tổng, so với 9.837 / 10.328. Ctrl-C, timeout hoặc cờ protect → F7 J5. Chặn tổng > 1800° motor; hỏi "yes" trước khi chạy thật.
 - Kiểm tra: `--selftest` PASS (fake driver với tỉ số 9.837 và 10.328 cho ra đúng), `--mock` chạy hết. Chưa chạy trên driver thật.
+
+### 2026-11-11 15:00 — Kết quả đo J5 (user, thước đo góc cơ, đọc tròn 5°)
+- Encoder (° motor) / góc đọc: 89.6/100, 449.6/75, 809.6/40, 1169.6/0, 1529.6/−35. Góc 105° tại công tắc lấy theo manual, không đo.
+- Bỏ điểm đầu: hồi quy 4 điểm còn lại cho tỉ số 9.73, sai lệch ±1.5° → **khớp 9.837 (giữ nguyên)**; 10.33 kém khớp hơn. Điểm đầu lệch ~5° (bước 1 chỉ 25°): có thể do đọc sai, hoặc độ rơ ~10° khớp khi đảo chiều rời công tắc. Chưa kiểm độ rơ.
+- Encoder tăng thì góc trên thước giảm (từ 105 về −35). Chiều so với URDF/RViz chưa kiểm.
