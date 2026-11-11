@@ -184,3 +184,7 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - Lưu ý: firmware Teensy vẫn gửi F7 tới cả 6 địa chỉ khi trip (vô hại). RViz cho thấy J6 chuyển động dù J6 thật đứng yên.
 - Kiểm tra: ar4_hardware 51/51 (ROS_DOMAIN_ID=77). E2E giả lập (`mks_sim.py` + demo `backend:=mks`): homing J1–J5, J6 WARN SKIPPED, JTC goal J1 0.2 / J6 0.5 → SUCCEEDED, /joint_states J1 0.2000, J6 0.49999, không có fault.
 - Tiếp: khi J6 sẵn sàng thì đổi home_order về "123456".
+
+### 2026-11-11 — Dump cấu hình sau khi sửa (chỉ đọc)
+- `data/mks_config/after_fix_2026-11-11.json`. J1–J5 đạt mọi điều kiện kiểm khi khởi động của backend: Mode 5, Respond 1, Active 0, HmTrig 1, Hm_Mode 0, EndLimit 0. J6 HmTrig 0 (đang bị bỏ qua). Stall protect 0 cả 6. HmSpeed J1/J3/J4/J5 = 30, J2/J6 = 60 RPM; HmDir J3/J6 = 0, còn lại 1. Tất cả en = 1, không có cờ protect.
+- Thời gian homing xấu nhất ước tính (đi hết hành trình ở HmSpeed): J1 ~145 s (timeout 220), J4 ~112 s (170), J2 ~11 s (20), J3 ~15 s (25), J5 ~12 s (55). Đều đủ.
