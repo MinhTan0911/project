@@ -158,3 +158,7 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - User: tỉ số làm theo hãng, chỉ thay hộp số + motor (motor tương đương). J5 = NEMA17 + vít me lead 8 mm, kéo đai quấn quanh puly r 11.9 mm (đai 2.5). Bảng hãng: r hiệu dụng = 11.9 + 0.625 = 12.525 → 36.596°/vòng motor → 9.83711.
 - Đai quấn trên puly thì góc tỉ lệ thẳng với hành trình vít, nên tỉ số là hằng số (không phải xấp xỉ tuyến tính như ghi trước đây). Phần chưa chắc là bán kính hiệu dụng: +0.625 = đai/4. Nếu 2.5 mm là độ dày đai thì lý thuyết thường là r + dày/2 = 13.15 → 10.328 (lệch ~5%, ~5° trên 105°). Chưa đo.
 - Tiếp: đo J5 theo cách trong câu trả lời (đọc encoder 0x31 + đo góc, nhiều đoạn), nếu lệch thì sửa `ratio` J5 trong `config/mks_mk3.yaml`.
+
+### 2026-11-11 — J5 bench: chiều F6 ngược nhãn HmDir
+- J5 nằm trên công tắc; user dùng GUI F6 "Speed CCW" (bit 0x80) thì J5 rời công tắc, trong khi HmDir=CCW đi về công tắc. Dir=CW, chân DIR không nối. Ghi vào `src/ar4_hardware/docs/hardware_identification.md`.
+- Backend không bị ảnh hưởng (F5 tọa độ, chiều đo lúc homing). Chưa rõ nguyên nhân (nhãn manual ngược hay tham số Dir áp lên lệnh serial); chưa biết encoder tăng hay giảm khi đi ra.
