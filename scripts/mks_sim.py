@@ -15,7 +15,7 @@ import tty
 
 from mks_rs485 import checksum
 
-APPROACH = [-1, 1, 1, -1, 1, -1]  # axis direction towards each joint's switch (mixed on purpose)
+APPROACH = [-1, -1, 1, -1, -1, -1]  # axis direction towards each switch, as measured on the robot 2026-11-11 (J6 unknown)
 HM_RPM = 120
 CPR = 0x4000
 

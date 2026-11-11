@@ -10,7 +10,11 @@ joints:
   # home_deg: joint angle at the switch = upstream annin joint_offsets/mk3.yaml. Its SIGN only sets
   #   which way the reported angle counts; the move to 0 is always |home_deg| away from the switch.
   #   Verify each joint direction against RViz before trusting planned motion.
-  # sign: 0 = use the direction measured while homing; set +-1 once known to cross-check.
+  # sign: 0 = measure the direction while homing (needs >= 1/4 motor turn of clean travel, refuses a
+  #   joint on its switch). +-1 = known: the driver may back off a closed switch and a joint may start
+  #   close to its switch (Annin-like); a clean homing still cross-checks it.
+  #   J1..J4 measured on the robot 2026-11-11 (homing logs); J5 from the bench (encoder grows away
+  #   from the switch, homing CCW goes to it).
   # home_timeout_s: backstop only (a stall/hard stop is detected in < 1 s). ~1.5 x full travel at the
   #   drivers' HmSpeed read 2026-11-10 (30/60/30/30/10/60 rpm): range_deg/360*ratio/HmSpeed*60.
   #   Recompute if HmSpeed changes.
@@ -19,9 +23,9 @@ joints:
   #   above it the joint latches fault "following" and every axis stops (stall/collision/overload).
   #   First-run value, NOT tuned: lower it once real tracking lag is measured.
   # acc / zero_rpm: conservative first-run values, NOT tuned (acc: +1 rpm per (256-acc)*50 us).
-  joint_1: {addr: 1, ratio: 76.8, home_deg: 170.0, sign: 0, max_rpm: 500, acc: 200, home_timeout_s: 220, zero_rpm: 100, follow_deg: 5.0}
-  joint_2: {addr: 2, ratio: 30.0, home_deg: -42.0, sign: 0, max_rpm: 200, acc: 200, home_timeout_s: 20, zero_rpm: 100, follow_deg: 5.0}
-  joint_3: {addr: 3, ratio: 19.2, home_deg: -89.0, sign: 0, max_rpm: 150, acc: 200, home_timeout_s: 25, zero_rpm: 100, follow_deg: 5.0}
-  joint_4: {addr: 4, ratio: 56.0, home_deg: -180.0, sign: 0, max_rpm: 400, acc: 200, home_timeout_s: 170, zero_rpm: 100, follow_deg: 5.0}
-  joint_5: {addr: 5, ratio: 9.837111997, home_deg: -105.0, sign: 0, max_rpm: 100, acc: 200, home_timeout_s: 55, zero_rpm: 60, follow_deg: 5.0}
+  joint_1: {addr: 1, ratio: 76.8, home_deg: 170.0, sign: -1, max_rpm: 500, acc: 200, home_timeout_s: 220, zero_rpm: 100, follow_deg: 5.0}
+  joint_2: {addr: 2, ratio: 30.0, home_deg: -42.0, sign: 1, max_rpm: 200, acc: 200, home_timeout_s: 20, zero_rpm: 100, follow_deg: 5.0}
+  joint_3: {addr: 3, ratio: 19.2, home_deg: -89.0, sign: -1, max_rpm: 150, acc: 200, home_timeout_s: 25, zero_rpm: 100, follow_deg: 5.0}
+  joint_4: {addr: 4, ratio: 56.0, home_deg: -180.0, sign: 1, max_rpm: 400, acc: 200, home_timeout_s: 170, zero_rpm: 100, follow_deg: 5.0}
+  joint_5: {addr: 5, ratio: 9.837111997, home_deg: -105.0, sign: 1, max_rpm: 100, acc: 200, home_timeout_s: 55, zero_rpm: 60, follow_deg: 5.0}
   joint_6: {addr: 6, ratio: 14.0, home_deg: -180.0, sign: 0, max_rpm: 100, acc: 200, home_timeout_s: 25, zero_rpm: 100, follow_deg: 5.0}

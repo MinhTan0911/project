@@ -66,21 +66,22 @@ public:
   }
 
   // 0x91 go-home on each joint in `order` (0-based), then move it |home| away from the
-  // switch to joint 0. Fills sign() from the measured approach direction.
+  // switch to joint 0. Fills sign(): the configured one (cross-checked when the motion is
+  // clean), else the one measured from the approach direction.
   std::string home(const std::vector<size_t> &order, const std::function<bool()> &keep_going,
                    const std::function<void(const std::string &)> &log) {
     for (size_t i : order) {
       const auto &j = j_[i];
       const std::string n = "J" + std::to_string(i + 1);
       std::vector<uint8_t> r;
-      // Manual 5.4: on a closed switch the driver first backs off, then homes; that reversal
-      // would spoil the direction measurement (and an unverified IN_1 reading must not pick
-      // a direction), so refuse instead.
+      // Manual 5.4: on a closed switch the driver first backs off, then homes. That reversal
+      // spoils a measured direction, so it is only allowed when the sign is configured.
       if (!request(j.addr, 0x34, {}, r))
         return halt(n + ": no reply to IO read 0x34");
-      if (r[0] & 1) // IN_1 high = switch open = active (NC, HmTrig High)
-        return halt(n + " starts ON its switch (IN_1 active): move it off the switch first (GUI Rel)");
-      log(n + ": go home (0x91)");
+      const bool on_switch = r[0] & 1; // IN_1 high = switch open = active (NC, HmTrig High; bench-verified)
+      if (on_switch && !j.sign)
+        return halt(n + " starts ON its switch and its sign is not configured: move it off first (GUI Rel)");
+      log(n + ": go home (0x91)" + (on_switch ? ", starting on the switch: driver backs off first" : ""));
       if (!request(j.addr, 0x91, {}, r) || r[0] != 1)
         return halt(n + ": go home refused or no reply");
       int64_t last = 0;
@@ -88,7 +89,7 @@ public:
         return halt(n + ": no encoder reply");
       double fwd = 0, back = 0; // counts moved towards + / - (servo settling makes small reversals)
       uint32_t start = t_.now(), still_since = t_.now();
-      bool moved = false, switch_seen = false;
+      bool moved = false, switch_seen = on_switch;
       for (;;) {
         if (!keep_going())
           return halt(n + ": homing cancelled");
@@ -122,29 +123,33 @@ public:
                         (switch_seen ? ", switch seen but no zero" : ", switch never seen on IN_1") +
                         "); stall?");
           }
-          if (fwd + back < mks::counts_per_rev / 4.0)
-            return halt(n + ": homing ended after too little travel to trust");
+          if (!j.sign && fwd + back < mks::counts_per_rev / 4.0)
+            return halt(n + ": homing ended after too little travel to measure the direction "
+                            "(move it further from the switch, or configure its sign)");
           break; // stopped at the switch with the axis reset to 0
         }
       }
       // Bench 2026-11-11 (J1): a few counts back while stopping on the switch. A real reversal
       // (e.g. the driver backing off a closed switch) is far larger.
-      if (std::min(fwd, back) > mks::counts_per_rev / 4.0)
+      const int hs = j.home_rad < 0 ? -1 : 1;
+      const bool clean = !on_switch && fwd + back >= mks::counts_per_rev / 4.0 &&
+                         std::min(fwd, back) <= mks::counts_per_rev / 4.0;
+      if (!j.sign && !clean)
         return halt(n + ": direction changed while homing (+" + std::to_string(int64_t(fwd)) + " / -" +
                     std::to_string(int64_t(back)) + " counts)");
-      const int approach = fwd > back ? 1 : -1;
       // Reachable axis values lie opposite the approach; joint - home has sign -sign(home).
-      const int measured = (j.home_rad < 0 ? -1 : 1) * approach;
-      if (j.sign && j.sign != measured)
+      const int measured = hs * (fwd > back ? 1 : -1);
+      if (j.sign && clean && j.sign != measured)
         return halt(n + ": configured sign " + std::to_string(j.sign) +
                     " != measured " + std::to_string(measured));
-      sign_[i] = measured;
+      const int approach = j.sign ? hs * j.sign : hs * measured;
+      sign_[i] = hs * approach;
       // Joint 0 is |home| away from the switch, opposite the approach (independent of the
       // sign of home_rad).
       const int32_t zero = int32_t(std::lround(-approach * std::abs(j.home_rad) * j.counts_per_rad()));
       log(n + ": at switch (moved +" + std::to_string(int64_t(fwd)) + " / -" + std::to_string(int64_t(back)) +
           "); approach " + std::to_string(approach) + ", sign " +
-          std::to_string(measured) + ", moving to joint 0 (axis " + std::to_string(zero) + ")");
+          std::to_string(sign_[i]) + (j.sign ? " (configured)" : " (measured)") + ", moving to joint 0 (axis " + std::to_string(zero) + ")");
       if (!request(j.addr, 0xF5, mks::abs_axis(j.addr, j.zero_rpm, j.acc, zero), r) || r[0] != 1)
         return halt(n + ": move to zero refused");
       start = t_.now();

@@ -218,3 +218,9 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - Sửa `home()`: đọc 0x34 ở mỗi lần poll, chốt `switch_seen`. Nếu công tắc đã từng được thấy thì chờ zero tối đa 3.6 s; nếu chưa thấy lần nào thì halt ngay (vẫn bảo vệ trường hợp kẹt trước công tắc). Test `SwitchThatOpensAgainBeforeTheLateZeroIsStillAwaited`: code cũ ra đúng lỗi J3, code mới pass. ar4_hardware 54/54, E2E giả lập pass.
 - Gợi ý cơ khí: chỉnh công tắc J3 để nó bị ấn chắc hơn tại điểm dừng.
 - Chưa kiểm: nếu công tắc J3 chỉ bị ấn < 20 ms thì vẫn có thể lọt qua giữa hai lần poll; khi đó vẫn halt an toàn.
+
+### 2026-11-11 — Chạy thật lần 5: J1–J4 homing OK; J5 quá gần công tắc → cấu hình sign (kiểu Annin)
+- Lần 5: J1 (+60/−592563), J2 (+197/−56922), J3 (+30319/−72, chờ zero trễ hoạt động), J4 (+194/−223610) đều chạm công tắc và về 0. J5 halt `homing ended after too little travel to trust` (bắt đầu cách công tắc < 1/4 vòng motor). Sau đó J5 nằm trên công tắc (IN_1 = 1).
+- User nhớ Annin homing cả 6 khớp cùng lúc và tự bật ra khỏi công tắc. Đọc `/home/tan/project/.../annin_ar4_firmware/AR4_teensy/AR4_teensy.ino`: `calib_sequence '0012345'` = 1 nhóm (cả 6 khớp đồng thời); `moveLimitedAwayFromLimitSwitch` trước, sau khi chạm công tắc thì `moveAwayFromLimitSwitch`, rồi về `REST_MOTOR_STEPS` ("return to original position"), không về 0.
+- Sửa: `sign` trong yaml giờ là nguồn chiều. J1 −1, J2 +1, J3 −1, J4 +1 (đo từ log homing thật), J5 +1 (bench: encoder tăng khi rời công tắc). Khi có sign: cho phép bắt đầu trên công tắc (driver tự lùi, manual 5.4) và bắt đầu gần công tắc. Chỉ đối chiếu với chiều đo khi chuyển động sạch (không bắt đầu trên công tắc, ≥ 1/4 vòng, chiều ngược ≤ 1/4 vòng). sign 0 giữ hành vi cũ (từ chối). `mks_sim.py` APPROACH đổi theo chiều thật. Test thêm 3 cái. ar4_hardware 57/57, E2E giả lập pass, log có "(configured)".
+- Chưa làm (chờ user quyết): homing đồng thời; sau homing về 0 hay lùi nhẹ rồi đứng yên.
