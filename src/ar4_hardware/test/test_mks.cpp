@@ -43,6 +43,7 @@ struct FakeAxis {
   double hm_rpm{60};
   bool homing{false}, has_switch{true}, silent{false}, refuse{false}, stuck{false};
   double hard_stop{1e18};
+  double overshoot{0}; // counts past the switch before settling back onto it
   uint32_t zero_delay_ms{0}, at_switch_ms{0}; // driver zeroes the axis this long after stopping on the switch // |axis offset from start| where the mechanism blocks homing
   Bytes config = Bytes(mks::config_len, 0);
   bool on_switch() const { return has_switch && (pos - switch_at) * approach >= 0; }
@@ -122,8 +123,9 @@ public:
         if (std::abs(next - a.start) >= a.hard_stop) {
           continue; // blocked: motor stalls, axis does not change
         }
-        if (a.has_switch && (next - a.switch_at) * (a.pos - a.switch_at) <= 0) {
-          a.pos = a.switch_at; // stopped on the switch
+        if (a.at_switch_ms || (a.has_switch && (next - a.switch_at) * (a.pos - a.switch_at) <= 0)) {
+          // stopped on the switch, after overshooting it on the first step
+          a.pos = a.at_switch_ms ? a.switch_at : a.switch_at + a.approach * a.overshoot;
           if ((a.at_switch_ms += ms) < a.zero_delay_ms)
             continue;
           a.pos = a.target = 0; // MKS: axis = 0 at the home switch
@@ -400,6 +402,7 @@ TEST(MksBus, StartingOnTheSwitchIsRefusedWithoutMotion) {
 TEST(MksBus, LateZeroOnTheSwitchIsAwaited) {
   auto f = drivers();
   f.ax[0].zero_delay_ms = 1500; // bench J1: zero comes well after the motor stops
+  f.ax[0].overshoot = 40;       // ...after a small settle back onto the switch
   MksBus bus(f, joints_cfg());
   ASSERT_EQ(bus.home(order, ok, quiet), "");
   EXPECT_EQ(bus.sign(0), f.ax[0].approach); // home_rad > 0

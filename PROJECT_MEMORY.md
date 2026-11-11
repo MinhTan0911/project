@@ -205,3 +205,10 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - **Thay thế cách xử lý 17:xx (tin IN_1 để suy chiều):** nếu IN_1 = 1 trước khi homing thì từ chối (không gửi 0x91), báo user đẩy khớp ra bằng GUI. Lý do: ý nghĩa bit IN_1 chưa kiểm, đọc sai thì không được quyết định chiều. Phép đo chiều chỉ chấp nhận đúng 1 đoạn một chiều; poll rơi vào |axis| < 64 (reset ở công tắc) không tính là chuyển động.
 - Test: `LateZeroOnTheSwitchIsAwaited` (zero trễ 1.5 s), `StartingOnTheSwitchIsRefusedWithoutMotion`. ar4_hardware 53/53, E2E giả lập pass.
 - Chưa kiểm trên robot: bit0 của 0x34 = 1 khi công tắc NC đang bị chạm (nếu ngược: homing của mọi khớp sẽ bị từ chối ngay, hoặc lỗi "stopped before zeroed … IN_1 0", cả hai đều dừng an toàn).
+
+### 2026-11-11 — Chạy thật lần 3: J1 tới công tắc, lỗi "direction changed"; IN_1 đã xác nhận
+- Trước đó: bus mất (byte vọng méo, đèn TXD/RXD tắt). Nguyên nhân là module RS485 mất nguồn; user cắm lại thì dump đọc được 6/6.
+- Lần 3 (Claude chạy theo yêu cầu user "chạy đi"): J1 homing khoảng 77 s, tới công tắc, rồi halt vì `direction changed while homing`. Đúng với finding #1 của bản review: khi dừng, servo lùi lại vài count.
+- **IN_1 đã xác nhận trên robot:** J1 nằm trên công tắc (encoder 0) đọc 0x34 IN_1 = 1; J2–J5 không chạm công tắc đọc 0; J6 đọc 1 (chưa nối công tắc / hở).
+- Sửa `home()`: cộng dồn quãng đi theo từng chiều (fwd/back), approach = chiều đi nhiều hơn; chỉ halt khi chiều ngược > 1/4 vòng. Log in ra +fwd/−back. Fake test thêm `overshoot` (lố 40 count rồi lùi về). `LateZeroOnTheSwitchIsAwaited` có overshoot: code cũ ra đúng lỗi của robot, code mới pass. ar4_hardware 53/53.
+- Hiện J1 đang nằm trên công tắc. Lần chạy sau backend sẽ từ chối J1 cho tới khi user đẩy J1 ra bằng GUI.

@@ -86,11 +86,9 @@ public:
       int64_t last = 0;
       if (!read_axis(j.addr, last))
         return halt(n + ": no encoder reply");
-      int seg = 0, segments = 0; // direction / count of one-way motion segments
-      size_t seg_polls = 0;
+      double fwd = 0, back = 0; // counts moved towards + / - (servo settling makes small reversals)
       uint32_t start = t_.now(), still_since = t_.now();
       bool moved = false;
-      double travel = 0; // counts actually moved (excluding the reset jump)
       for (;;) {
         if (!keep_going())
           return halt(n + ": homing cancelled");
@@ -105,13 +103,8 @@ public:
         if (std::llabs(d) > 4) {
           moved = true;
           still_since = t_.now();
-          if (std::llabs(c) >= 64) { // landing on 0 is the driver's reset at the switch, not motion
-            const int sd = d > 0 ? 1 : -1;
-            if (sd != seg)
-              seg = sd, seg_polls = 0, ++segments;
-            ++seg_polls;
-            travel += std::llabs(d);
-          }
+          if (std::llabs(c) >= 64) // landing on 0 is the driver's reset at the switch, not motion
+            (d > 0 ? fwd : back) += double(std::llabs(d));
         } else if (!moved && uint32_t(t_.now() - start) > 1500) {
           return halt(n + ": no motion after go home (driver not in SR_vFOC / disabled?)");
         } else if (moved && uint32_t(t_.now() - still_since) > 600) {
@@ -127,16 +120,17 @@ public:
             return halt(n + ": stopped before the axis was zeroed (axis " + std::to_string(c) + ", IN_1 " +
                         std::to_string(in1) + "); stall, or switch not seen on IN_1");
           }
-          if (travel < mks::counts_per_rev / 4.0)
+          if (fwd + back < mks::counts_per_rev / 4.0)
             return halt(n + ": homing ended after too little travel to trust");
           break; // stopped at the switch with the axis reset to 0
         }
       }
-      if (segments != 1)
-        return halt(n + ": direction changed while homing (started on the switch?)");
-      if (seg_polls < 3)
-        return halt(n + ": too little homing motion to measure direction");
-      const int approach = seg;
+      // Bench 2026-11-11 (J1): a few counts back while stopping on the switch. A real reversal
+      // (e.g. the driver backing off a closed switch) is far larger.
+      if (std::min(fwd, back) > mks::counts_per_rev / 4.0)
+        return halt(n + ": direction changed while homing (+" + std::to_string(int64_t(fwd)) + " / -" +
+                    std::to_string(int64_t(back)) + " counts)");
+      const int approach = fwd > back ? 1 : -1;
       // Reachable axis values lie opposite the approach; joint - home has sign -sign(home).
       const int measured = (j.home_rad < 0 ? -1 : 1) * approach;
       if (j.sign && j.sign != measured)
@@ -146,7 +140,8 @@ public:
       // Joint 0 is |home| away from the switch, opposite the approach (independent of the
       // sign of home_rad).
       const int32_t zero = int32_t(std::lround(-approach * std::abs(j.home_rad) * j.counts_per_rad()));
-      log(n + ": at switch; approach " + std::to_string(approach) + ", sign " +
+      log(n + ": at switch (moved +" + std::to_string(int64_t(fwd)) + " / -" + std::to_string(int64_t(back)) +
+          "); approach " + std::to_string(approach) + ", sign " +
           std::to_string(measured) + ", moving to joint 0 (axis " + std::to_string(zero) + ")");
       if (!request(j.addr, 0xF5, mks::abs_axis(j.addr, j.zero_rpm, j.acc, zero), r) || r[0] != 1)
         return halt(n + ": move to zero refused");
