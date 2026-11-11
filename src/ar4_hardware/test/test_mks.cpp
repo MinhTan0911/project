@@ -353,3 +353,29 @@ TEST(MksBus, FollowingErrorLatchesAndStopIsStillConfirmed) {
   run(f, bus, 100);
   EXPECT_EQ(bus.sample(2).fault, uint16_t(Fault::following)); // latched
 }
+
+TEST(MksBus, SkippedJointIsNeverAddressedAndMirrorsCommands) {
+  auto f = drivers();
+  auto cfg = joints_cfg();
+  cfg[5].skip = true;
+  f.ax[5].config[mks::cfg_hmtrig] = 0; // J6 driver misconfigured: must not matter
+  MksBus bus(f, cfg);
+  ASSERT_EQ(bus.check_config(), "");
+  ASSERT_EQ(bus.home({0, 1, 2, 3, 4}, ok, quiet), "");
+  const double zero6 = -cfg[5].home_rad * cfg[5].counts_per_rad();
+  EXPECT_NEAR(bus.sample(5).encoder, zero6, 1);
+  EXPECT_TRUE(bus.sample(5).valid);
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  tgt[5] = zero6 + 1000;
+  ASSERT_TRUE(bus.command(tgt));
+  run(f, bus, 200);
+  EXPECT_NEAR(bus.sample(5).encoder, zero6 + 1000, 1);
+  EXPECT_EQ(bus.sample(5).fault, 0);
+  bus.stop();
+  run(f, bus, 300);
+  EXPECT_TRUE(bus.stopped());
+  for (const auto &fr : f.sent)
+    EXPECT_NE(fr[1], 6) << "frame sent to the skipped J6";
+}

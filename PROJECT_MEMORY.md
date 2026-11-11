@@ -177,3 +177,10 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - Tắt EndLimit thì lệnh Rel trong GUI đi qua công tắc mà không dừng. Vẫn giữ tắt vì manual 1.0.6 (mục 24, 5.4): EndLimit=1 thì goHome chạm công tắc sẽ **nhả trục**; ngoài ra chỉ chặn đầu left (IN_2 chỉ có trên 57D). Khi chạy ROS, khớp được chặn bằng giới hạn URDF, kiểm tra range trong plugin (±0.2 rad) và kiểm tra sai lệch bám. GUI không có giới hạn mềm.
 - Ý tưởng chưa làm: backend đọc IN_1 khi stream, công tắc chạm sau homing thì báo lỗi (tốn thêm băng thông bus).
 - J6 tạm bỏ qua theo yêu cầu user. Backend homing cả 6 khớp (`home_order` 123456) nên chưa chạy được `backend:=mks` cho tới khi J6 xong.
+
+### 2026-11-11 — F7 giữ trục ở J2/J3; tạm bỏ qua J6 khi homing
+- User thử F7 trên J3 và J2 (khớp có trọng lực): **driver giữ trục, không rơi**. Kết luận F7 an toàn cho tay máy không phanh (mất nguồn vẫn rơi).
+- Yêu cầu: sửa code để bỏ qua J6 khi homing. Sửa `MksJoint::skip` (`mks_bus.hpp`): khớp bị bỏ qua không bị kiểm config, không được homing, PC không gửi frame nào tới nó (kể cả lúc halt). Báo ở joint 0, encoder giả bám theo lệnh (sample luôn valid, stop xác nhận ngay). `system.cpp`: `home_order` được thiếu khớp (mỗi khớp tối đa 1 lần), khớp không có trong đó được đánh skip + WARN. `config/mks_mk3.yaml` home_order "12345". README. Test mới `SkippedJointIsNeverAddressedAndMirrorsCommands`.
+- Lưu ý: firmware Teensy vẫn gửi F7 tới cả 6 địa chỉ khi trip (vô hại). RViz cho thấy J6 chuyển động dù J6 thật đứng yên.
+- Kiểm tra: ar4_hardware 51/51 (ROS_DOMAIN_ID=77). E2E giả lập (`mks_sim.py` + demo `backend:=mks`): homing J1–J5, J6 WARN SKIPPED, JTC goal J1 0.2 / J6 0.5 → SUCCEEDED, /joint_states J1 0.2000, J6 0.49999, không có fault.
+- Tiếp: khi J6 sẵn sàng thì đổi home_order về "123456".

@@ -60,8 +60,9 @@ System::on_init(const hardware_interface::HardwareComponentInterfaceParams &p) {
         home_order_.push_back(size_t(c - '1'));
     auto sorted = home_order_;
     std::sort(sorted.begin(), sorted.end());
-    if (sorted != std::vector<size_t>{0, 1, 2, 3, 4, 5}) {
-      RCLCPP_ERROR(get_logger(), "home_order must list joints 1..6 once, e.g. 123456");
+    if (sorted.empty() || std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end() ||
+        sorted.size() != order->second.size()) {
+      RCLCPP_ERROR(get_logger(), "home_order must list joints 1..6 at most once each, e.g. 123456");
       return Callback::ERROR;
     }
   }
@@ -104,7 +105,11 @@ System::on_init(const hardware_interface::HardwareComponentInterfaceParams &p) {
     }
     mks_joints_[i] = {uint8_t(addr), ratio, home_deg * M_PI / 180.0, int(sign),
                       uint16_t(max_rpm), uint8_t(acc), uint32_t(timeout_s * 1000),
-                      uint16_t(zero_rpm), follow_deg * M_PI / 180.0};
+                      uint16_t(zero_rpm), follow_deg * M_PI / 180.0,
+                      mks_ && std::find(home_order_.begin(), home_order_.end(), i) == home_order_.end()};
+    if (mks_joints_[i].skip)
+      RCLCPP_WARN(get_logger(), "%s not in home_order: SKIPPED (no motor, reported at 0, follows commands)",
+                  j.name.c_str());
   }
   return Callback::SUCCESS;
 }

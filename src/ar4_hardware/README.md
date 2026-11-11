@@ -10,7 +10,9 @@ Backends (hardware param `backend`):
 - `mks`: real bus, `include/ar4_hardware/mks_bus.hpp`. On configure it checks every driver
   (SR_vFOC, Respond on, **Active off**, Hm_Mode limit sw, HmTrig High (NC switches: COM→IN_1, NC→EGND), EndLimit off — refuses otherwise),
   then **homes each joint** (0x91) in `home_order` and moves it |home_deg| away from the switch
-  to joint 0. The axis direction is measured while homing. Streaming uses F5 (absolute axis,
+  to joint 0. A joint left out of `home_order` is **skipped**: never addressed (no config check,
+  no F5/F7 from the PC), reported at 0 and simply mirroring its commands — RViz shows it moving
+  while the real joint does not. The axis direction is measured while homing. Streaming uses F5 (absolute axis,
   real-time update) + 0x31 encoder reads, one request at a time. Parameters:
   `config/mks_mk3.yaml` (ratios from the Annin step sheet; home angles from upstream mk3;
   speeds conservative, untuned). Test without hardware: `scripts/mks_sim.py`.

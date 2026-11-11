@@ -29,6 +29,7 @@ struct MksJoint {
   uint32_t home_timeout_ms{0};
   uint16_t zero_rpm{0}; // motor rpm for the post-home move to joint 0
   double follow_rad{0}; // max |encoder - latest setpoint| while streaming (joint rad); 0 = off
+  bool skip{false};     // not homed and never addressed: reported at joint 0, following its commands
   double counts_per_rad() const { return ratio * mks::counts_per_rev / (2 * M_PI); }
 };
 
@@ -42,6 +43,8 @@ public:
   // Returns "" on success, otherwise the reason. Never moves a motor.
   std::string check_config() {
     for (size_t i = 0; i < joints; ++i) {
+      if (j_[i].skip)
+        continue;
       std::vector<uint8_t> c;
       if (!request(j_[i].addr, 0x47, {}, c))
         return "J" + std::to_string(i + 1) + ": no reply to config read 0x47";
@@ -147,6 +150,12 @@ public:
       }
       target_[i] = sent_[i] = zero;
     }
+    for (size_t i = 0; i < joints; ++i)
+      if (j_[i].skip) { // shortcut: skipped joint mirrors its command (no motor); remove once it is wired
+        sign_[i] = 1;
+        target_[i] = sent_[i] = std::lround(-j_[i].home_rad * j_[i].counts_per_rad()); // joint 0
+        samples_[i] = {double(target_[i]), t_.now(), 0, true};
+      }
     homed_ = true;
     return "";
   }
@@ -211,6 +220,13 @@ public:
     if (!homed_)
       return;
     const auto &j = j_[axis_];
+    if (j.skip) {
+      samples_[axis_] = {double(target_[axis_]), now, 0, true};
+      stop_sent_[axis_] = true;
+      still_[axis_] = 2;
+      advance();
+      return;
+    }
     if (step_ == 0 && stop_requested_ && !stop_sent_[axis_])
       send(mks::abs_axis(j.addr, 0, 0, 0), 0xF5, now); // speed 0, acc 0: immediate stop
     else if (step_ == 0 && !stop_requested_ && target_[axis_] != sent_[axis_]) {
@@ -226,6 +242,8 @@ public:
 private:
   std::string halt(const std::string &why) {
     for (const auto &j : j_) { // best effort: immediate stop on every axis
+      if (j.skip)
+        continue;
       std::vector<uint8_t> r;
       request(j.addr, 0xF5, mks::abs_axis(j.addr, 0, 0, 0), r);
     }

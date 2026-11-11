@@ -3,7 +3,7 @@
 # Drivers must be: Mode SR_vFOC, Respond on, Active OFF, Hm_Mode limit sw, EndLimit off
 # (checked before homing; Active on would put unsolicited reports on the shared bus).
 port: /dev/ttyACM0
-home_order: "123456"          # each joint: 0x91 go home, then move to joint 0
+home_order: "12345"   # 0x91 go home, then joint 0. J6 skipped for now (2026-11-11): reported at 0, no motor; "123456" when ready
 joints:
   # ratio: motor turns per joint turn, Annin AR4 step sheet (user screenshot 2026-11-10):
   #   J1 19.2*4, J2 30, J3 19.2, J4 20*2.8, J5 screw 8 mm on a 12.525 mm drive radius (linear), J6 14.
