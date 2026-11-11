@@ -161,4 +161,4 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 
 ### 2026-11-11 — J5 bench: chiều F6 ngược nhãn HmDir
 - J5 nằm trên công tắc; user dùng GUI F6 "Speed CCW" (bit 0x80) thì J5 rời công tắc, trong khi HmDir=CCW đi về công tắc. Dir=CW, chân DIR không nối. Ghi vào `src/ar4_hardware/docs/hardware_identification.md`.
-- Backend không bị ảnh hưởng (F5 tọa độ, chiều đo lúc homing). Chưa rõ nguyên nhân (nhãn manual ngược hay tham số Dir áp lên lệnh serial); chưa biết encoder tăng hay giảm khi đi ra.
+- Backend không bị ảnh hưởng (F5 tọa độ, chiều đo lúc homing). Chưa rõ nguyên nhân (nhãn manual ngược hay tham số Dir áp lên lệnh serial); encoder TĂNG khi đi ra (user, F6 CCW). Dự kiến F4 +N cũng ra xa (chưa thử).

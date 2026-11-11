@@ -19,7 +19,7 @@ Dù tiêu đề chỉ ghi 42D/57D, manual có bảng tham số chung cho cả b�
 - Trang 15: tọa độ encoder cộng dồn dùng 0x4000 đơn vị mỗi vòng motor.
   Dấu CW/CCW trong phần mô tả và ví dụ không nhất quán; phải xác minh dấu trên bench.
   Bench 2026-11-11 (J5, Dir=CW, chân DIR không nối): HmDir=CCW đi VỀ công tắc, nhưng F6 với bit 0x80
-  (GUI ghi "Speed CCW") đi RA XA công tắc → nhãn CW/CCW của F6 và HmDir ngược nhau. Backend không dùng
+  (GUI ghi "Speed CCW") đi RA XA công tắc, encoder tăng → nhãn CW/CCW của F6 và HmDir ngược nhau. Backend không dùng
   nhãn này (dùng F5 tọa độ + đo chiều khi homing).
 - Trang 49, mục 6.9: lệnh F5 điều khiển tọa độ tuyệt đối, cho phép cập nhật tốc độ
   và tọa độ khi lệnh trước đang chạy. Đây là cơ sở cho backend nhận setpoint từ PC,
