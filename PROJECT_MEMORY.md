@@ -162,3 +162,7 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 ### 2026-11-11 — J5 bench: chiều F6 ngược nhãn HmDir
 - J5 nằm trên công tắc; user dùng GUI F6 "Speed CCW" (bit 0x80) thì J5 rời công tắc, trong khi HmDir=CCW đi về công tắc. Dir=CW, chân DIR không nối. Ghi vào `src/ar4_hardware/docs/hardware_identification.md`.
 - Backend không bị ảnh hưởng (F5 tọa độ, chiều đo lúc homing). Chưa rõ nguyên nhân (nhãn manual ngược hay tham số Dir áp lên lệnh serial); encoder TĂNG khi đi ra (user, F6 CCW). Dự kiến F4 +N cũng ra xa (chưa thử).
+
+### 2026-11-11 — Script đo tỉ số J5
+- Thêm `scripts/j5_ratio_test.py`: đọc mode J5 (cần 5), đi trước +90° motor, rồi 4 bước +360° motor (F4, 20 RPM). Mỗi bước chờ motor dừng (0x48: encoder tới đích ±2° motor, rpm 0 ba lần liên tiếp), user nhập góc thước đo, in tỉ số từng bước + tổng, so với 9.837 / 10.328. Ctrl-C, timeout hoặc cờ protect → F7 J5. Chặn tổng > 1800° motor; hỏi "yes" trước khi chạy thật.
+- Kiểm tra: `--selftest` PASS (fake driver với tỉ số 9.837 và 10.328 cho ra đúng), `--mock` chạy hết. Chưa chạy trên driver thật.
