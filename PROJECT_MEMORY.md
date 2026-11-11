@@ -198,3 +198,10 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - User lo khớp nằm sẵn trên công tắc khi homing. Manual 5.4: khi công tắc đang đóng, driver tự lùi (ngược HmDir) tới khi công tắc mở rồi mới homing. **Lỗi thật ở code cũ:** đoạn lùi này làm phép đo chiều (median 15 delta cuối) có thể ra ngược, nên lệnh về 0 sẽ đi |home| VỀ PHÍA công tắc. Test mới xác nhận: code cũ cho sign ngược.
 - Sửa `MksBus::home`: đọc IO 0x34 (bit0 IN_1) trước 0x91. Nếu khớp đang trên công tắc thì approach = −(chiều đoạn chuyển động đầu tiên). Nếu không thì chỉ chấp nhận đúng 1 đoạn một chiều (≥3 lần poll), có đảo chiều → halt. Fake trong test có mô hình lùi ra; `mks_sim.py` trả 0x34. Test `StartingOnTheSwitchKeepsTheRightDirection` (fail với code cũ, pass với code mới). ar4_hardware 52/52, E2E giả lập pass.
 - Chưa kiểm trên robot: bit IN_1 của 0x34 có thật sự = 1 khi đang chạm công tắc NC; hành vi lùi của driver thật.
+
+### 2026-11-11 — Chạy thật lần 2: J1 encoder về 0 chậm sau khi chạm công tắc
+- Log: `J1: stalled before the switch (axis -112124)` → halt → ros2_control_node thoát (configure lỗi) → cổng USB đóng ngay sau frame motion → watchdog Teensy trip (F7, đèn sáng; không phải nút E-stop). User: J1 chạm công tắc, không lùi ra, encoder sau đó về 0 → driver đặt 0 trễ hơn 600 ms.
+- Sửa `MksBus::home`: khi đứng yên ≥ 600 ms mà axis ≠ 0 thì đọc 0x34. Nếu IN_1 = 1 thì chờ tối đa 3.6 s để driver đặt 0; nếu không thì halt, có ghi axis và IN_1 vào thông báo.
+- **Thay thế cách xử lý 17:xx (tin IN_1 để suy chiều):** nếu IN_1 = 1 trước khi homing thì từ chối (không gửi 0x91), báo user đẩy khớp ra bằng GUI. Lý do: ý nghĩa bit IN_1 chưa kiểm, đọc sai thì không được quyết định chiều. Phép đo chiều chỉ chấp nhận đúng 1 đoạn một chiều; poll rơi vào |axis| < 64 (reset ở công tắc) không tính là chuyển động.
+- Test: `LateZeroOnTheSwitchIsAwaited` (zero trễ 1.5 s), `StartingOnTheSwitchIsRefusedWithoutMotion`. ar4_hardware 53/53, E2E giả lập pass.
+- Chưa kiểm trên robot: bit0 của 0x34 = 1 khi công tắc NC đang bị chạm (nếu ngược: homing của mọi khớp sẽ bị từ chối ngay, hoặc lỗi "stopped before zeroed … IN_1 0", cả hai đều dừng an toàn).

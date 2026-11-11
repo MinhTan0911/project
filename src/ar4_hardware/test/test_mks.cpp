@@ -41,8 +41,9 @@ struct FakeAxis {
   double switch_at{0}; // raw axis value of the homing switch
   int approach{-1};    // axis direction towards the switch
   double hm_rpm{60};
-  bool homing{false}, backing{false}, has_switch{true}, silent{false}, refuse{false}, stuck{false};
-  double hard_stop{1e18}; // |axis offset from start| where the mechanism blocks homing
+  bool homing{false}, has_switch{true}, silent{false}, refuse{false}, stuck{false};
+  double hard_stop{1e18};
+  uint32_t zero_delay_ms{0}, at_switch_ms{0}; // driver zeroes the axis this long after stopping on the switch // |axis offset from start| where the mechanism blocks homing
   Bytes config = Bytes(mks::config_len, 0);
   bool on_switch() const { return has_switch && (pos - switch_at) * approach >= 0; }
   FakeAxis() {
@@ -78,7 +79,6 @@ public:
       data = {uint8_t(a.on_switch())};
     } else if (code == 0x91) {
       a.homing = true;
-      a.backing = a.on_switch();
       a.start = a.pos;
       data = {1};
     } else if (code == 0xF5) {
@@ -117,18 +117,15 @@ public:
     t += ms;
     const double dt = ms * 0.001;
     for (auto &a : ax) {
-      if (a.homing && a.backing) { // closed switch: back off until it opens (+ hysteresis)
-        a.pos -= a.approach * a.hm_rpm / 60.0 * mks::counts_per_rev * dt;
-        if ((a.pos - a.switch_at) * a.approach < -200)
-          a.backing = false;
-        continue;
-      }
       if (a.homing) {
         const double next = a.pos + a.approach * a.hm_rpm / 60.0 * mks::counts_per_rev * dt;
         if (std::abs(next - a.start) >= a.hard_stop) {
           continue; // blocked: motor stalls, axis does not change
         }
         if (a.has_switch && (next - a.switch_at) * (a.pos - a.switch_at) <= 0) {
+          a.pos = a.switch_at; // stopped on the switch
+          if ((a.at_switch_ms += ms) < a.zero_delay_ms)
+            continue;
           a.pos = a.target = 0; // MKS: axis = 0 at the home switch
           a.homing = false;
         } else {
@@ -235,7 +232,7 @@ TEST(MksBus, HardStopBeforeSwitchHaltsQuickly) {
   MksBus bus(f, joints_cfg()); // home_timeout 120 s
   const uint32_t t0 = f.t;
   const auto why = bus.home(order, ok, quiet);
-  EXPECT_NE(why.find("J1: stalled before the switch"), std::string::npos) << why;
+  EXPECT_NE(why.find("J1: stopped before the axis was zeroed"), std::string::npos) << why;
   EXPECT_LT(f.t - t0, 3000u); // seconds, not the 120 s timeout
   EXPECT_GE(f.stops(), joints);
 }
@@ -390,15 +387,20 @@ TEST(MksBus, SkippedJointIsNeverAddressedAndMirrorsCommands) {
     EXPECT_NE(fr[1], 6) << "frame sent to the skipped J6";
 }
 
-TEST(MksBus, StartingOnTheSwitchKeepsTheRightDirection) {
+TEST(MksBus, StartingOnTheSwitchIsRefusedWithoutMotion) {
   auto f = drivers();
-  for (size_t i = 0; i < joints; ++i) // every joint already 1000 counts past its switch
-    f.ax[i].switch_at = f.ax[i].pos - f.ax[i].approach * 1000.0;
-  const auto cfg = joints_cfg();
-  MksBus bus(f, cfg);
+  f.ax[1].switch_at = f.ax[1].pos - f.ax[1].approach * 1000.0; // J2 already past its switch
+  MksBus bus(f, joints_cfg());
+  const auto why = bus.home(order, ok, quiet);
+  EXPECT_NE(why.find("J2 starts ON its switch"), std::string::npos) << why;
+  for (const auto &fr : f.sent)
+    EXPECT_FALSE(fr[1] == 2 && fr[2] == 0x91) << "J2 must not be sent go-home";
+}
+
+TEST(MksBus, LateZeroOnTheSwitchIsAwaited) {
+  auto f = drivers();
+  f.ax[0].zero_delay_ms = 1500; // bench J1: zero comes well after the motor stops
+  MksBus bus(f, joints_cfg());
   ASSERT_EQ(bus.home(order, ok, quiet), "");
-  for (size_t i = 0; i < joints; ++i) {
-    EXPECT_EQ(bus.sign(i), (cfg[i].home_rad < 0 ? -1 : 1) * f.ax[i].approach) << i;
-    EXPECT_NEAR(f.ax[i].pos, -f.ax[i].approach * std::abs(cfg[i].home_rad) * cfg[i].counts_per_rad(), 20) << i;
-  }
+  EXPECT_EQ(bus.sign(0), f.ax[0].approach); // home_rad > 0
 }

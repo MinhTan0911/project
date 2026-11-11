@@ -73,18 +73,20 @@ public:
       const auto &j = j_[i];
       const std::string n = "J" + std::to_string(i + 1);
       std::vector<uint8_t> r;
-      // Manual 5.4: on a closed switch the driver first backs off (opposite HmDir) until it
-      // opens, then homes. That first segment runs AWAY from the switch.
+      // Manual 5.4: on a closed switch the driver first backs off, then homes; that reversal
+      // would spoil the direction measurement (and an unverified IN_1 reading must not pick
+      // a direction), so refuse instead.
       if (!request(j.addr, 0x34, {}, r))
         return halt(n + ": no reply to IO read 0x34");
-      const bool on_switch = r[0] & 1; // IN_1 high = switch open = active (NC, HmTrig High)
-      log(n + ": go home (0x91)" + (on_switch ? ", starting ON the switch: driver backs off first" : ""));
+      if (r[0] & 1) // IN_1 high = switch open = active (NC, HmTrig High)
+        return halt(n + " starts ON its switch (IN_1 active): move it off the switch first (GUI Rel)");
+      log(n + ": go home (0x91)");
       if (!request(j.addr, 0x91, {}, r) || r[0] != 1)
         return halt(n + ": go home refused or no reply");
       int64_t last = 0;
       if (!read_axis(j.addr, last))
         return halt(n + ": no encoder reply");
-      int first = 0, seg = 0, segments = 0; // direction of the first / current motion segment
+      int seg = 0, segments = 0; // direction / count of one-way motion segments
       size_t seg_polls = 0;
       uint32_t start = t_.now(), still_since = t_.now();
       bool moved = false;
@@ -103,10 +105,8 @@ public:
         if (std::llabs(d) > 4) {
           moved = true;
           still_since = t_.now();
-          if (std::llabs(d) < mks::counts_per_rev) { // the final reset to 0 is a jump, not motion
+          if (std::llabs(c) >= 64) { // landing on 0 is the driver's reset at the switch, not motion
             const int sd = d > 0 ? 1 : -1;
-            if (!first)
-              first = sd;
             if (sd != seg)
               seg = sd, seg_polls = 0, ++segments;
             ++seg_polls;
@@ -117,24 +117,26 @@ public:
         } else if (moved && uint32_t(t_.now() - still_since) > 600) {
           // Stopped. Only a stop at the switch resets the axis to 0; anything else is a
           // stall (hard stop, missing switch on IN_1, overload) - never keep pushing.
-          if (std::llabs(c) >= 64)
-            return halt(n + ": stalled before the switch (axis " + std::to_string(c) +
-                        "); is the switch wired to this driver's IN_1?");
+          if (std::llabs(c) >= 64) {
+            // Bench 2026-11-11 (J1): the driver stops on the switch and zeroes the axis
+            // later than 600 ms. Wait for that only while the switch reads active.
+            std::vector<uint8_t> io;
+            const int in1 = request(j.addr, 0x34, {}, io) ? io[0] & 1 : -1;
+            if (in1 == 1 && uint32_t(t_.now() - still_since) <= 3600)
+              continue;
+            return halt(n + ": stopped before the axis was zeroed (axis " + std::to_string(c) + ", IN_1 " +
+                        std::to_string(in1) + "); stall, or switch not seen on IN_1");
+          }
           if (travel < mks::counts_per_rev / 4.0)
             return halt(n + ": homing ended after too little travel to trust");
           break; // stopped at the switch with the axis reset to 0
         }
       }
-      int approach;
-      if (on_switch) {
-        approach = -first; // the back-off ran away from the switch
-      } else {
-        if (segments != 1)
-          return halt(n + ": direction changed while homing (switch bouncing or wrong IN_1 reading?)");
-        if (seg_polls < 3)
-          return halt(n + ": too little homing motion to measure direction");
-        approach = seg;
-      }
+      if (segments != 1)
+        return halt(n + ": direction changed while homing (started on the switch?)");
+      if (seg_polls < 3)
+        return halt(n + ": too little homing motion to measure direction");
+      const int approach = seg;
       // Reachable axis values lie opposite the approach; joint - home has sign -sign(home).
       const int measured = (j.home_rad < 0 ? -1 : 1) * approach;
       if (j.sign && j.sign != measured)
