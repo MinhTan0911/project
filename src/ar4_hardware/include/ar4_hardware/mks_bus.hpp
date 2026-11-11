@@ -73,13 +73,19 @@ public:
       const auto &j = j_[i];
       const std::string n = "J" + std::to_string(i + 1);
       std::vector<uint8_t> r;
-      log(n + ": go home (0x91)");
+      // Manual 5.4: on a closed switch the driver first backs off (opposite HmDir) until it
+      // opens, then homes. That first segment runs AWAY from the switch.
+      if (!request(j.addr, 0x34, {}, r))
+        return halt(n + ": no reply to IO read 0x34");
+      const bool on_switch = r[0] & 1; // IN_1 high = switch open = active (NC, HmTrig High)
+      log(n + ": go home (0x91)" + (on_switch ? ", starting ON the switch: driver backs off first" : ""));
       if (!request(j.addr, 0x91, {}, r) || r[0] != 1)
         return halt(n + ": go home refused or no reply");
       int64_t last = 0;
       if (!read_axis(j.addr, last))
         return halt(n + ": no encoder reply");
-      std::vector<int64_t> moves; // recent per-poll deltas while moving
+      int first = 0, seg = 0, segments = 0; // direction of the first / current motion segment
+      size_t seg_polls = 0;
       uint32_t start = t_.now(), still_since = t_.now();
       bool moved = false;
       double travel = 0; // counts actually moved (excluding the reset jump)
@@ -98,11 +104,14 @@ public:
           moved = true;
           still_since = t_.now();
           if (std::llabs(d) < mks::counts_per_rev) { // the final reset to 0 is a jump, not motion
-            moves.push_back(d);
+            const int sd = d > 0 ? 1 : -1;
+            if (!first)
+              first = sd;
+            if (sd != seg)
+              seg = sd, seg_polls = 0, ++segments;
+            ++seg_polls;
             travel += std::llabs(d);
           }
-          if (moves.size() > 15)
-            moves.erase(moves.begin());
         } else if (!moved && uint32_t(t_.now() - start) > 1500) {
           return halt(n + ": no motion after go home (driver not in SR_vFOC / disabled?)");
         } else if (moved && uint32_t(t_.now() - still_since) > 600) {
@@ -116,11 +125,16 @@ public:
           break; // stopped at the switch with the axis reset to 0
         }
       }
-      if (moves.size() < 3)
-        return halt(n + ": too little homing motion to measure direction");
-      auto sorted = moves;
-      std::nth_element(sorted.begin(), sorted.begin() + long(sorted.size() / 2), sorted.end());
-      const int approach = sorted[sorted.size() / 2] > 0 ? 1 : -1;
+      int approach;
+      if (on_switch) {
+        approach = -first; // the back-off ran away from the switch
+      } else {
+        if (segments != 1)
+          return halt(n + ": direction changed while homing (switch bouncing or wrong IN_1 reading?)");
+        if (seg_polls < 3)
+          return halt(n + ": too little homing motion to measure direction");
+        approach = seg;
+      }
       // Reachable axis values lie opposite the approach; joint - home has sign -sign(home).
       const int measured = (j.home_rad < 0 ? -1 : 1) * approach;
       if (j.sign && j.sign != measured)

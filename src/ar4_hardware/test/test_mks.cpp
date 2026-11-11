@@ -41,9 +41,10 @@ struct FakeAxis {
   double switch_at{0}; // raw axis value of the homing switch
   int approach{-1};    // axis direction towards the switch
   double hm_rpm{60};
-  bool homing{false}, has_switch{true}, silent{false}, refuse{false}, stuck{false};
+  bool homing{false}, backing{false}, has_switch{true}, silent{false}, refuse{false}, stuck{false};
   double hard_stop{1e18}; // |axis offset from start| where the mechanism blocks homing
   Bytes config = Bytes(mks::config_len, 0);
+  bool on_switch() const { return has_switch && (pos - switch_at) * approach >= 0; }
   FakeAxis() {
     config[mks::cfg_mode] = 5;
     config[mks::cfg_respond] = 1;
@@ -73,8 +74,11 @@ public:
       const auto v = int64_t(std::llround(a.pos));
       for (int i = 5; i >= 0; --i)
         data.push_back(uint8_t(v >> (8 * i)));
+    } else if (code == 0x34) {
+      data = {uint8_t(a.on_switch())};
     } else if (code == 0x91) {
       a.homing = true;
+      a.backing = a.on_switch();
       a.start = a.pos;
       data = {1};
     } else if (code == 0xF5) {
@@ -113,6 +117,12 @@ public:
     t += ms;
     const double dt = ms * 0.001;
     for (auto &a : ax) {
+      if (a.homing && a.backing) { // closed switch: back off until it opens (+ hysteresis)
+        a.pos -= a.approach * a.hm_rpm / 60.0 * mks::counts_per_rev * dt;
+        if ((a.pos - a.switch_at) * a.approach < -200)
+          a.backing = false;
+        continue;
+      }
       if (a.homing) {
         const double next = a.pos + a.approach * a.hm_rpm / 60.0 * mks::counts_per_rev * dt;
         if (std::abs(next - a.start) >= a.hard_stop) {
@@ -378,4 +388,17 @@ TEST(MksBus, SkippedJointIsNeverAddressedAndMirrorsCommands) {
   EXPECT_TRUE(bus.stopped());
   for (const auto &fr : f.sent)
     EXPECT_NE(fr[1], 6) << "frame sent to the skipped J6";
+}
+
+TEST(MksBus, StartingOnTheSwitchKeepsTheRightDirection) {
+  auto f = drivers();
+  for (size_t i = 0; i < joints; ++i) // every joint already 1000 counts past its switch
+    f.ax[i].switch_at = f.ax[i].pos - f.ax[i].approach * 1000.0;
+  const auto cfg = joints_cfg();
+  MksBus bus(f, cfg);
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  for (size_t i = 0; i < joints; ++i) {
+    EXPECT_EQ(bus.sign(i), (cfg[i].home_rad < 0 ? -1 : 1) * f.ax[i].approach) << i;
+    EXPECT_NEAR(f.ax[i].pos, -f.ax[i].approach * std::abs(cfg[i].home_rad) * cfg[i].counts_per_rad(), 20) << i;
+  }
 }

@@ -4,7 +4,7 @@
   python3 scripts/mks_sim.py            # prints the pty path, e.g. /dev/pts/7
   ros2 launch annin_ar4_moveit_config demo.launch.py backend:=mks port:=/dev/pts/7
 
-Answers 0x47 (config: SR_vFOC, Respond on, Active off, HmTrig High, limit-switch homing, EndLimit off),
+Answers 0x34 (IO), 0x47 (config: SR_vFOC, Respond on, Active off, HmTrig High, limit-switch homing, EndLimit off),
 0x31 (encoder), 0x91 (go home: runs towards a switch ~2 motor turns away, axis = 0 there),
 F5 (absolute axis, real-time update; speed 0 = stop). Synthetic behaviour, not a driver model.
 """
@@ -58,6 +58,8 @@ def main():
                 data = bytes(cfg)
             elif code == 0x31:
                 data = int(round(pos[a])).to_bytes(6, "big", signed=True)
+            elif code == 0x34:  # IO: IN_1 high = on the switch (NC wiring)
+                data = bytes([int(switch[a] != 0.0 and (pos[a] - switch[a]) * APPROACH[a] >= 0)])
             elif code == 0x91:
                 homing[a], data = True, b"\x01"
             elif code == 0xF5:

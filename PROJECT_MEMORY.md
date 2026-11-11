@@ -192,3 +192,9 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 ### 2026-11-11 — Nạp firmware Teensy (user cho phép)
 - Nạp `tests/mks_passthrough` lên Teensy 4.1 (usb5/5-2) bằng arduino-cli của Arduino IDE AppImage (`/tmp/.mount_arduin*/resources/app/lib/backend/resources/arduino-cli`), FQBN teensy:avr:teensy41. Upload OK.
 - Kiểm tra: `mks_rs485.py dump` qua /dev/ttyACM0 sau khi nạp đọc được cả 6 driver (chỉ đọc). Encoder không đổi so với dump trước, không có cờ protect. Chưa thử E-stop chân 39 và watchdog.
+
+### 2026-11-11 — Chạy thật lần đầu: lỗi spawner + lỗi an toàn khi bắt đầu trên công tắc (đã sửa)
+- User chạy `backend:=mks` trên robot: robot homing (user thấy J1 chạy) nhưng MoveIt không chạy được. Nguyên nhân: homing chặn controller_manager trong on_configure nhiều phút, 2 spawner tranh lock rồi hết lượt thử. Sửa `demo.launch.py`: gộp thành 1 spawner, `--controller-manager-timeout 900`. Kiểm bằng giả lập homing chậm (HM_RPM 7): controller bật sau 137 s, goal SUCCEEDED.
+- User lo khớp nằm sẵn trên công tắc khi homing. Manual 5.4: khi công tắc đang đóng, driver tự lùi (ngược HmDir) tới khi công tắc mở rồi mới homing. **Lỗi thật ở code cũ:** đoạn lùi này làm phép đo chiều (median 15 delta cuối) có thể ra ngược, nên lệnh về 0 sẽ đi |home| VỀ PHÍA công tắc. Test mới xác nhận: code cũ cho sign ngược.
+- Sửa `MksBus::home`: đọc IO 0x34 (bit0 IN_1) trước 0x91. Nếu khớp đang trên công tắc thì approach = −(chiều đoạn chuyển động đầu tiên). Nếu không thì chỉ chấp nhận đúng 1 đoạn một chiều (≥3 lần poll), có đảo chiều → halt. Fake trong test có mô hình lùi ra; `mks_sim.py` trả 0x34. Test `StartingOnTheSwitchKeepsTheRightDirection` (fail với code cũ, pass với code mới). ar4_hardware 52/52, E2E giả lập pass.
+- Chưa kiểm trên robot: bit IN_1 của 0x34 có thật sự = 1 khi đang chạm công tắc NC; hành vi lùi của driver thật.
