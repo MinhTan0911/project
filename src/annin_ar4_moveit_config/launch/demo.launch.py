@@ -204,23 +204,18 @@ def generate_launch_description():
         output="both",
     )
 
-    joint_state_broadcaster_spawner = Node(
+    # One spawner (no lock contention between two) that waits long enough for MKS homing, which
+    # blocks the controller manager inside on_configure for minutes (J1 alone up to ~2.5 min).
+    controllers_spawner = Node(
         package="controller_manager",
         executable="spawner",
         arguments=[
             "joint_state_broadcaster",
-            "-c",
-            "/controller_manager",
-        ],
-    )
-
-    joint_controller_spawner = Node(
-        package="controller_manager",
-        executable="spawner",
-        arguments=[
             "joint_trajectory_controller",
             "-c",
             "/controller_manager",
+            "--controller-manager-timeout",
+            "900",
         ],
     )
 
@@ -235,6 +230,5 @@ def generate_launch_description():
         rviz_node,
         robot_state_publisher,
         ros2_control_node,
-        joint_state_broadcaster_spawner,
-        joint_controller_spawner,
+        controllers_spawner,
     ])
