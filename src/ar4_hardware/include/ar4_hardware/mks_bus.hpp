@@ -88,7 +88,7 @@ public:
         return halt(n + ": no encoder reply");
       double fwd = 0, back = 0; // counts moved towards + / - (servo settling makes small reversals)
       uint32_t start = t_.now(), still_since = t_.now();
-      bool moved = false;
+      bool moved = false, switch_seen = false;
       for (;;) {
         if (!keep_going())
           return halt(n + ": homing cancelled");
@@ -98,6 +98,9 @@ public:
         int64_t c;
         if (!read_axis(j.addr, c))
           return halt(n + ": encoder lost while homing");
+        std::vector<uint8_t> io; // bench J3: stops on the edge of its switch, which may open again
+        if (request(j.addr, 0x34, {}, io) && (io[0] & 1))
+          switch_seen = true;
         const int64_t d = c - last;
         last = c;
         if (std::llabs(d) > 4) {
@@ -111,14 +114,13 @@ public:
           // Stopped. Only a stop at the switch resets the axis to 0; anything else is a
           // stall (hard stop, missing switch on IN_1, overload) - never keep pushing.
           if (std::llabs(c) >= 64) {
-            // Bench 2026-11-11 (J1): the driver stops on the switch and zeroes the axis
-            // later than 600 ms. Wait for that only while the switch reads active.
-            std::vector<uint8_t> io;
-            const int in1 = request(j.addr, 0x34, {}, io) ? io[0] & 1 : -1;
-            if (in1 == 1 && uint32_t(t_.now() - still_since) <= 3600)
+            // Bench 2026-11-11 (J1, J3): the driver stops on the switch and zeroes the axis
+            // later than 600 ms. Wait for that only if the switch was seen during this homing.
+            if (switch_seen && uint32_t(t_.now() - still_since) <= 3600)
               continue;
-            return halt(n + ": stopped before the axis was zeroed (axis " + std::to_string(c) + ", IN_1 " +
-                        std::to_string(in1) + "); stall, or switch not seen on IN_1");
+            return halt(n + ": stopped before the axis was zeroed (axis " + std::to_string(c) +
+                        (switch_seen ? ", switch seen but no zero" : ", switch never seen on IN_1") +
+                        "); stall?");
           }
           if (fwd + back < mks::counts_per_rev / 4.0)
             return halt(n + ": homing ended after too little travel to trust");

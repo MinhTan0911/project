@@ -212,3 +212,9 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - **IN_1 đã xác nhận trên robot:** J1 nằm trên công tắc (encoder 0) đọc 0x34 IN_1 = 1; J2–J5 không chạm công tắc đọc 0; J6 đọc 1 (chưa nối công tắc / hở).
 - Sửa `home()`: cộng dồn quãng đi theo từng chiều (fwd/back), approach = chiều đi nhiều hơn; chỉ halt khi chiều ngược > 1/4 vòng. Log in ra +fwd/−back. Fake test thêm `overshoot` (lố 40 count rồi lùi về). `LateZeroOnTheSwitchIsAwaited` có overshoot: code cũ ra đúng lỗi của robot, code mới pass. ar4_hardware 53/53.
 - Hiện J1 đang nằm trên công tắc. Lần chạy sau backend sẽ từ chối J1 cho tới khi user đẩy J1 ra bằng GUI.
+
+### 2026-11-11 — Chạy thật lần 4: J1, J2 homing OK; J3 dừng ở mép công tắc
+- Log: J1 at switch (+26 / −95131), về 0 (axis 594193); J2 at switch (+169 / −42180), về 0 (57344). J3 halt `stopped before the axis was zeroed (axis 35884, IN_1 0)`. Đọc lại sau đó: encoder J3 đã = 0 (driver đặt 0 trễ), user xác nhận J3 nằm trên công tắc, nhưng IN_1 J3 vẫn đọc 0 → J3 dừng ở mép điểm bật, công tắc nhả lại ngay.
+- Sửa `home()`: đọc 0x34 ở mỗi lần poll, chốt `switch_seen`. Nếu công tắc đã từng được thấy thì chờ zero tối đa 3.6 s; nếu chưa thấy lần nào thì halt ngay (vẫn bảo vệ trường hợp kẹt trước công tắc). Test `SwitchThatOpensAgainBeforeTheLateZeroIsStillAwaited`: code cũ ra đúng lỗi J3, code mới pass. ar4_hardware 54/54, E2E giả lập pass.
+- Gợi ý cơ khí: chỉnh công tắc J3 để nó bị ấn chắc hơn tại điểm dừng.
+- Chưa kiểm: nếu công tắc J3 chỉ bị ấn < 20 ms thì vẫn có thể lọt qua giữa hai lần poll; khi đó vẫn halt an toàn.

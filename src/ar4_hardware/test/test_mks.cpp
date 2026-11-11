@@ -46,7 +46,10 @@ struct FakeAxis {
   double overshoot{0}; // counts past the switch before settling back onto it
   uint32_t zero_delay_ms{0}, at_switch_ms{0}; // driver zeroes the axis this long after stopping on the switch // |axis offset from start| where the mechanism blocks homing
   Bytes config = Bytes(mks::config_len, 0);
-  bool on_switch() const { return has_switch && (pos - switch_at) * approach >= 0; }
+  bool releases{false}; // switch opens again shortly after the stop (joint resting on its edge)
+  bool on_switch() const {
+    return has_switch && (pos - switch_at) * approach >= 0 && !(releases && at_switch_ms > 40);
+  }
   FakeAxis() {
     config[mks::cfg_mode] = 5;
     config[mks::cfg_respond] = 1;
@@ -406,4 +409,12 @@ TEST(MksBus, LateZeroOnTheSwitchIsAwaited) {
   MksBus bus(f, joints_cfg());
   ASSERT_EQ(bus.home(order, ok, quiet), "");
   EXPECT_EQ(bus.sign(0), f.ax[0].approach); // home_rad > 0
+}
+
+TEST(MksBus, SwitchThatOpensAgainBeforeTheLateZeroIsStillAwaited) {
+  auto f = drivers();
+  f.ax[2].zero_delay_ms = 1500; // bench J3: late zero, and IN_1 reads 0 again by then
+  f.ax[2].releases = true;
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
 }
