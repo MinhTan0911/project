@@ -9,11 +9,13 @@ Backends (hardware param `backend`):
 - `mock` (default): simulated drivers, no I/O.
 - `mks`: real bus, `include/ar4_hardware/mks_bus.hpp`. On configure it checks every driver
   (SR_vFOC, Respond on, **Active off**, Hm_Mode limit sw, HmTrig High (NC switches: COM→IN_1, NC→EGND), EndLimit off — refuses otherwise),
-  then **homes each joint** (0x91) in `home_order` and moves it |home_deg| away from the switch
-  to joint 0. A joint left out of `home_order` is **skipped**: never addressed (no config check,
+  then **homes each joint** (0x91) in `home_order`, backs it off 3° from the switch and leaves it
+  there (Annin-like; joint = home_deg ∓ 3°). MoveIt/RViz start only after the controllers are up
+  (homing done), so the model never shows a stale pose. A joint left out of `home_order` is **skipped**: never addressed (no config check,
   no F5/F7 from the PC), reported at 0 and simply mirroring its commands — RViz shows it moving
   while the real joint does not. The axis direction is measured while homing. Streaming uses F5 (absolute axis,
-  real-time update) + 0x31 encoder reads, one request at a time. Parameters:
+  real-time update) + 0x31 encoder reads, one request at a time; while streaming an axis whose encoder
+  sample is < 40 ms old gets only its F5 (more setpoints per second). Parameters:
   `config/mks_mk3.yaml` (ratios from the Annin step sheet; home angles from upstream mk3;
   speeds conservative, untuned). Test without hardware: `scripts/mks_sim.py`.
 
@@ -24,8 +26,10 @@ ros2 launch annin_ar4_moveit_config demo.launch.py backend:=mks   # REAL ARM: ho
 Teensy passthrough trips (F7 to all, latched until E-stop released + port reopened) on E-stop,
 or within 2 s of a motion frame on USB close / 250 ms host silence. `scripts/mks_tool.py` only
 polls with **Live** ticked: jog with Live on, or the watchdog stops the jog after 0.25 s.
-Homing aborts on a stall before the switch (< 1 s), on no motion, on timeout or on a
-configured-sign mismatch, and then stops every axis (F5 speed 0).
+Homing aborts on a stall before the switch (< 1 s), a stop near axis 0 with no switch evidence
+(IN_1 rising or the driver's reset from away), a reversal > 1/4 turn not explained by starting on the
+switch, a configured-sign mismatch, a stall while backing off, no motion or timeout, and then stops
+every axis (F5 speed 0).
 While streaming, a joint whose encoder lags the latest setpoint by more than `follow_deg`
 (5° first-run, untuned) latches fault `following` (12); Bridge then stops every axis.
 The arm has **no brakes** (user, 2026-11-10): an axis that releases (F7?, power loss) lets J2/J3 fall.

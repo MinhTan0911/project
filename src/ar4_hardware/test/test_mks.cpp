@@ -42,9 +42,13 @@ struct FakeAxis {
   int approach{-1};    // axis direction towards the switch
   double hm_rpm{60};
   bool homing{false}, backing{false}, has_switch{true}, silent{false}, refuse{false}, stuck{false};
-  double hard_stop{1e18};
-  double overshoot{0}; // counts past the switch before settling back onto it
-  uint32_t zero_delay_ms{0}, at_switch_ms{0}; // driver zeroes the axis this long after stopping on the switch // |axis offset from start| where the mechanism blocks homing
+  double hard_stop{1e18}; // |axis offset from start| where the mechanism blocks homing
+  double overshoot{0};    // counts past the switch before settling back onto it
+  double wrong_way{0};    // go home first drives this far away from the switch (miswired/misread IN_1)
+  uint32_t busy_ms{0}, zeroed_at{0};    // F5 refused this long after the homing zero
+  double sag{0};          // a loaded joint settles this many counts below its F5 target
+  bool in1_blind{false};  // 0x34 misses the switch while homing (pressed shorter than a poll)
+  uint32_t zero_delay_ms{0}, at_switch_ms{0}; // driver zeroes the axis this long after stopping on the switch
   Bytes config = Bytes(mks::config_len, 0);
   bool releases{false}; // switch opens again shortly after the stop (joint resting on its edge)
   bool on_switch() const {
@@ -79,17 +83,19 @@ public:
       const auto v = int64_t(std::llround(a.pos));
       for (int i = 5; i >= 0; --i)
         data.push_back(uint8_t(v >> (8 * i)));
+    } else if (code == 0xF1) { // 1 stop, 5 homing (also while the driver finishes after the zero)
+      data = {uint8_t(a.homing || (a.zeroed_at && t - a.zeroed_at < a.busy_ms) ? 5 : 1)};
     } else if (code == 0x34) {
-      data = {uint8_t(a.on_switch())};
+      data = {uint8_t(a.on_switch() && !(a.in1_blind && a.homing))};
     } else if (code == 0x91) {
       a.homing = true;
-      a.backing = a.on_switch(); // manual 5.4: back off a closed switch first
+      a.backing = a.on_switch() || a.wrong_way > 0; // manual 5.4: back off a closed switch first
       a.start = a.pos;
       data = {1};
     } else if (code == 0xF5) {
       const int rpm = f[3] << 8 | f[4];
       const int32_t axis = int32_t(uint32_t(f[6]) << 24 | uint32_t(f[7]) << 16 | uint32_t(f[8]) << 8 | f[9]);
-      if (a.refuse) {
+      if (a.refuse || (rpm && a.zeroed_at && t - a.zeroed_at < a.busy_ms)) {
         data = {0};
       } else {
         a.homing = false;
@@ -123,8 +129,11 @@ public:
     const double dt = ms * 0.001;
     for (auto &a : ax) {
       if (a.homing && a.backing) {
-        a.pos -= a.approach * a.hm_rpm / 60.0 * mks::counts_per_rev * dt;
-        if ((a.pos - a.switch_at) * a.approach < -200)
+        const double next = a.pos - a.approach * a.hm_rpm / 60.0 * mks::counts_per_rev * dt;
+        if (std::abs(next - a.start) >= a.hard_stop)
+          continue; // blocked while backing off
+        a.pos = next;
+        if ((a.pos - a.switch_at) * a.approach < -200 && std::abs(a.pos - a.start) >= a.wrong_way)
           a.backing = false;
         continue;
       }
@@ -139,6 +148,7 @@ public:
           if ((a.at_switch_ms += ms) < a.zero_delay_ms)
             continue;
           a.pos = a.target = 0; // MKS: axis = 0 at the home switch
+          a.zeroed_at = t;
           a.homing = false;
         } else {
           a.pos = next;
@@ -147,8 +157,8 @@ public:
       }
       if (a.stuck)
         continue; // blocked joint: F5 accepted, motor does not move
-      const double step = a.rpm / 60.0 * mks::counts_per_rev * dt, e = a.target - a.pos;
-      a.pos = std::abs(e) <= step ? a.target : a.pos + (e > 0 ? step : -step);
+      const double goal = a.target - a.sag, step = a.rpm / 60.0 * mks::counts_per_rev * dt, e = goal - a.pos;
+      a.pos = std::abs(e) <= step ? goal : a.pos + (e > 0 ? step : -step);
     }
   }
   size_t stops() const {
@@ -196,7 +206,7 @@ TEST(MksBus, ConfigPrecheckRejectsActiveReports) {
   EXPECT_EQ(f.stops(), 0u);
 }
 
-TEST(MksBus, HomingMeasuresSignAndMovesHomeDistanceAwayFromSwitch) {
+TEST(MksBus, HomingMeasuresSignAndBacksOffTheSwitch) {
   auto f = drivers();
   const auto cfg = joints_cfg();
   MksBus bus(f, cfg);
@@ -206,11 +216,12 @@ TEST(MksBus, HomingMeasuresSignAndMovesHomeDistanceAwayFromSwitch) {
   for (size_t i = 0; i < joints; ++i) {
     const int approach = f.ax[i].approach;
     EXPECT_EQ(bus.sign(i), (cfg[i].home_rad < 0 ? -1 : 1) * approach) << i;
-    // joint 0 = |home| away from the switch, on the side opposite the approach
-    const double expect = -approach * std::abs(cfg[i].home_rad) * cfg[i].counts_per_rad();
+    // rests backoff_rad off the switch, on the side opposite the approach
+    const double expect = -approach * MksBus::backoff_rad * cfg[i].counts_per_rad();
     EXPECT_NEAR(f.ax[i].pos, expect, 16.5) << i;
-    // and the joint formula maps it to 0
-    EXPECT_NEAR(cfg[i].home_rad + f.ax[i].pos / (bus.sign(i) * cfg[i].counts_per_rad()), 0, 1e-3) << i;
+    // and the joint formula maps it 3 deg inside the switch angle
+    const double q = cfg[i].home_rad + f.ax[i].pos / (bus.sign(i) * cfg[i].counts_per_rad());
+    EXPECT_NEAR(std::abs(q), std::abs(cfg[i].home_rad) - MksBus::backoff_rad, 1e-3) << i;
   }
 }
 
@@ -280,7 +291,10 @@ TEST(MksBus, StreamsSetpointsAndReadsAllAxes) {
     ASSERT_TRUE(bus.command(tgt));
     run(f, bus, 17);
   }
-  run(f, bus, 300);
+  for (int cycle = 0; cycle < 40; ++cycle) { // JTC keeps sending the final point: the lead decays to 0
+    ASSERT_TRUE(bus.command(tgt));
+    run(f, bus, 17);
+  }
   for (size_t i = 0; i < joints; ++i) {
     const auto s = bus.sample(i);
     EXPECT_TRUE(s.valid) << i;
@@ -444,7 +458,7 @@ TEST(MksBus, ConfiguredSignHomesFromOnTheSwitchAndFromCloseBy) {
   ASSERT_EQ(bus.home(order, ok, quiet), "");
   for (size_t i = 0; i < joints; ++i) {
     EXPECT_EQ(bus.sign(i), cfg[i].sign) << i;
-    EXPECT_NEAR(f.ax[i].pos, -f.ax[i].approach * std::abs(cfg[i].home_rad) * cfg[i].counts_per_rad(), 20) << i;
+    EXPECT_NEAR(f.ax[i].pos, -f.ax[i].approach * MksBus::backoff_rad * cfg[i].counts_per_rad(), 20) << i;
   }
 }
 
@@ -463,4 +477,171 @@ TEST(MksBus, UnsignedJointCloseToItsSwitchIsStillRefused) {
   MksBus bus(f, joints_cfg());
   const auto why = bus.home(order, ok, quiet);
   EXPECT_NE(why.find("J5: homing ended after too little travel"), std::string::npos) << why;
+}
+
+// Review 2026-11-12: a configured sign must not switch off the other homing checks.
+TEST(MksBus, StopNearZeroWithoutTheSwitchHalts) {
+  auto f = drivers();
+  f.ax[0].pos = f.ax[0].target = 10; // axis already near 0 after power-up
+  f.ax[0].has_switch = false;
+  f.ax[0].hm_rpm = 6;      // ~33 counts per poll
+  f.ax[0].hard_stop = 60;  // jammed before ever leaving +-64
+  MksBus bus(f, signed_cfg(f));
+  const auto why = bus.home(order, ok, quiet);
+  EXPECT_NE(why.find("J1: stopped near axis 0 without the switch"), std::string::npos) << why;
+  EXPECT_GE(f.stops(), joints);
+}
+
+TEST(MksBus, ConfiguredSignStillHaltsOnALargeReversal) {
+  auto f = drivers();
+  f.ax[1].wrong_way = 9000; // J2 not on its switch, but go home first drives away from it
+  MksBus bus(f, signed_cfg(f));
+  const auto why = bus.home(order, ok, quiet);
+  EXPECT_NE(why.find("J2: direction changed"), std::string::npos) << why;
+}
+
+TEST(MksBus, StallAfterBackingOffAClosedSwitchHaltsQuickly) {
+  auto f = drivers();
+  f.ax[0].switch_at = f.ax[0].pos - f.ax[0].approach * 100.0; // J1 just on its switch
+  f.ax[0].hm_rpm = 6;
+  f.ax[0].hard_stop = 250; // jams off the switch while backing off
+  MksBus bus(f, signed_cfg(f));
+  const uint32_t t0 = f.t;
+  const auto why = bus.home(order, ok, quiet);
+  EXPECT_NE(why.find("J1: stopped before the axis was zeroed"), std::string::npos) << why;
+  EXPECT_LT(f.t - t0, 2500u); // not the 3.6 s late-zero wait
+}
+
+TEST(MksBus, StallWhileBackingOffHalts) {
+  auto f = drivers();
+  f.ax[0].stuck = true; // homes, then cannot leave the switch
+  MksBus bus(f, signed_cfg(f));
+  const auto why = bus.home(order, ok, quiet);
+  EXPECT_NE(why.find("J1: stalled while backing off"), std::string::npos) << why;
+  EXPECT_GE(f.stops(), joints);
+}
+
+TEST(MksBus, ZeroFromAwayCountsAsTheSwitchEvenIfIn1IsMissed) {
+  auto f = drivers();
+  f.ax[2].in1_blind = true; // J3 switch pressed shorter than a poll
+  MksBus bus(f, signed_cfg(f));
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+}
+
+TEST(MksBus, StartOnTheSwitchAtAxisZeroStillHomes) {
+  auto f = drivers();
+  // J5 after an earlier homing: resting on its switch with the axis already at 0
+  f.ax[4].pos = f.ax[4].target = 0;
+  f.ax[4].switch_at = -f.ax[4].approach * 100.0;
+  f.ax[4].in1_blind = true; // IN_1 reads 1 before go home; the edges while homing are missed
+  MksBus bus(f, signed_cfg(f));
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  EXPECT_NEAR(f.ax[4].pos, -f.ax[4].approach * MksBus::backoff_rad * signed_cfg(f)[4].counts_per_rad(), 20);
+}
+
+TEST(MksBus, LoadedJointSettlingShortOfTheBackOffIsAccepted) {
+  auto f = drivers();
+  for (auto &a : f.ax)
+    a.sag = 47; // robot J2: stopped at 4049 for a 4096 target
+  MksBus bus(f, signed_cfg(f));
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+}
+
+TEST(MksBus, BackOffWaitsUntilTheDriverHasFinishedHoming) {
+  auto f = drivers();
+  f.ax[4].busy_ms = 12000; // robot J5: still homing (status 5, then 3) > 9 s after the axis settled at 0
+  MksBus bus(f, signed_cfg(f));
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  auto g = drivers();
+  g.ax[3].busy_ms = 60000; // a driver that never finishes still halts
+  MksBus bus2(g, signed_cfg(g));
+  const auto why = bus2.home(order, ok, quiet);
+  EXPECT_NE(why.find("J4: driver not stopped 30 s after the zero"), std::string::npos) << why;
+}
+
+TEST(MksBus, StreamedTargetLeadsByTheStoppingDistance) {
+  auto f = drivers();
+  const auto cfg = joints_cfg();
+  MksBus bus(f, cfg);
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  for (int cycle = 0; cycle < 30; ++cycle) { // constant 500 counts per 17 ms
+    for (auto &v : tgt)
+      v += 500;
+    ASSERT_TRUE(bus.command(tgt));
+    run(f, bus, 17);
+  }
+  // last F5 to J1: v = 500/0.017, a = 16384/60/((256-acc)*50us) -> lead v^2/2a
+  int64_t sent = 0;
+  for (const auto &fr : f.sent)
+    if (fr.size() == 11 && fr[1] == 1 && fr[2] == 0xF5 && (fr[3] | fr[4]))
+      sent = int32_t(uint32_t(fr[6]) << 24 | uint32_t(fr[7]) << 16 | uint32_t(fr[8]) << 8 | fr[9]);
+  const double v = 500 / 0.017, a = mks::counts_per_rev / 60.0 / ((256 - cfg[0].acc) * 50e-6);
+  EXPECT_NEAR(double(sent) - bus.target(0), v * v / (2 * a), 300);
+  EXPECT_DOUBLE_EQ(bus.target(0), tgt[0]); // diagnostics/following use the command, not the lead
+  for (size_t i = 0; i < joints; ++i)
+    EXPECT_EQ(bus.sample(i).fault, 0) << i; // the lead is not a following error
+}
+
+TEST(MksBus, LeadIgnoresCommandSpeedNoise) {
+  auto f = drivers();
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  std::vector<int64_t> leads; // F5 target - the command it was built from, J1, steady phase
+  for (int cycle = 0; cycle < 60; ++cycle) { // mean 500 counts/17 ms, +-20 % alternating noise
+    for (auto &v : tgt)
+      v += cycle % 2 ? 400 : 600;
+    ASSERT_TRUE(bus.command(tgt));
+    const size_t from = f.sent.size();
+    run(f, bus, 17);
+    if (cycle >= 40)
+      for (size_t k = from; k < f.sent.size(); ++k) {
+        const auto &fr = f.sent[k];
+        if (fr.size() == 11 && fr[1] == 1 && fr[2] == 0xF5)
+          leads.push_back(int32_t(uint32_t(fr[6]) << 24 | uint32_t(fr[7]) << 16 | uint32_t(fr[8]) << 8 | fr[9]) -
+                          int64_t(tgt[0]));
+      }
+  }
+  ASSERT_GE(leads.size(), 10u);
+  const auto [lo, hi] = std::minmax_element(leads.begin(), leads.end());
+  // raw +-20 % speed noise would swing a v^2 lead by ~+-40 % (~1300 counts here)
+  EXPECT_LT(*hi - *lo, 600) << *lo << ".." << *hi;
+}
+
+TEST(MksBus, StreamingSendsSetpointsMoreOftenThanReadsAndStaysFresh) {
+  auto f = drivers();
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  const size_t from = f.sent.size();
+  uint32_t worst_age = 0;
+  for (int cycle = 0; cycle < 60; ++cycle) { // 60 Hz, 1 s, every axis moving
+    for (auto &v : tgt)
+      v += 500;
+    ASSERT_TRUE(bus.command(tgt));
+    for (int k = 0; k < 17; ++k) {
+      bus.tick(f.t);
+      f.advance(1);
+      if (cycle > 5)
+        for (size_t i = 0; i < 5; ++i)
+          worst_age = std::max(worst_age, uint32_t(f.t - bus.sample(i).stamp));
+    }
+  }
+  size_t f5 = 0, rd = 0;
+  for (size_t k = from; k < f.sent.size(); ++k)
+    if (f.sent[k][1] == 1) {
+      f5 += f.sent[k][2] == 0xF5;
+      rd += f.sent[k][2] == 0x31;
+    }
+  EXPECT_GT(f5, rd * 3 / 2) << f5 << " F5 vs " << rd << " reads";
+  EXPECT_LT(worst_age, 100u);
+  for (size_t i = 0; i < 5; ++i)
+    EXPECT_EQ(bus.sample(i).fault, 0) << i;
 }

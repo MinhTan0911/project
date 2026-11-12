@@ -8,7 +8,9 @@ import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, RegisterEventHandler
+from launch.events import Shutdown
+from launch.event_handlers import OnProcessExit
 from launch.conditions import IfCondition
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
@@ -205,7 +207,7 @@ def generate_launch_description():
     )
 
     # One spawner (no lock contention between two) that waits long enough for MKS homing, which
-    # blocks the controller manager inside on_configure for minutes (J1 alone up to ~2.5 min).
+    # blocks the controller manager inside on_configure for minutes (J1-J5 budget ~13 min).
     controllers_spawner = Node(
         package="controller_manager",
         executable="spawner",
@@ -215,9 +217,24 @@ def generate_launch_description():
             "-c",
             "/controller_manager",
             "--controller-manager-timeout",
-            "900",
+            "1800",
         ],
     )
+
+    # MoveIt/RViz start only once the controllers are up: during MKS homing there is no
+    # /joint_states (joint angles unknown until the switch), so the model would sit at 0.
+    def after_spawner(event, _context):
+        if event.returncode == 0:
+            return [run_move_group_node, rviz_node]
+        return [LogInfo(msg=f"controller spawner failed (exit {event.returncode}): "
+                            "MoveIt/RViz not started, see the ros2_control_node log")]
+
+    start_moveit = RegisterEventHandler(
+        OnProcessExit(target_action=controllers_spawner, on_exit=after_spawner))
+    # A homing halt ends ros2_control_node; stop the launch instead of a silent spawner wait.
+    stop_on_hw_exit = RegisterEventHandler(OnProcessExit(target_action=ros2_control_node, on_exit=[
+        LogInfo(msg="ros2_control_node exited (homing halt or hardware error, see above): shutting down"),
+        EmitEvent(event=Shutdown(reason="ros2_control_node exited"))]))
 
     return LaunchDescription([
         db_arg,
@@ -226,9 +243,9 @@ def generate_launch_description():
         use_rviz_arg,
         backend_arg,
         port_arg,
-        run_move_group_node,
-        rviz_node,
         robot_state_publisher,
         ros2_control_node,
         controllers_spawner,
+        start_moveit,
+        stop_on_hw_exit,
     ])

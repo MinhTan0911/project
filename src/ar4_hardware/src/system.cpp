@@ -84,9 +84,9 @@ System::on_init(const hardware_interface::HardwareComponentInterfaceParams &p) {
       return Callback::ERROR;
     }
     if (!mks_) {
-      // Synthetic mock table (not calibration): +/-3.2 rad covers mk3 J4/J6 +/-pi.
-      conversion_.emplace_back(std::vector<double>{-3.2, 3.2},
-                               std::vector<double>{-3200, 3200});
+      // Synthetic mock table (not calibration): +/-3.6 rad covers J4 -199 deg and J6 +/-pi.
+      conversion_.emplace_back(std::vector<double>{-3.6, 3.6},
+                               std::vector<double>{-3600, 3600});
       continue;
     }
     double addr, ratio, home_deg, sign, max_rpm, acc, timeout_s, zero_rpm, follow_deg;
@@ -166,7 +166,7 @@ Callback System::on_configure(const rclcpp_lifecycle::State &) {
   // or a lock.
   uint32_t budget_ms = 500;
   for (const auto &j : mks_joints_)
-    budget_ms += mks_ ? j.home_timeout_ms + 60000 : 0;
+    budget_ms += mks_ && !j.skip ? j.home_timeout_ms + 60000 : 0;
   for (uint32_t waited = 0; waited < budget_ms && !host_fault_; waited += 5) {
     {
       std::lock_guard<std::mutex> lock(snapshot_mutex_);
@@ -505,6 +505,12 @@ void System::worker() {
       reported = true;
       RCLCPP_ERROR(get_logger(), "%s worker latched fault %u", mks_ ? "MKS" : "Mock",
                    unsigned(host_reason_.load()));
+      for (size_t i = 0; mks && i < joints; ++i) { // which axis tripped it (stale hides driver/following)
+        const auto s = mks->sample(i);
+        RCLCPP_ERROR(get_logger(), "  J%zu valid %d fault %u age %u ms encoder %.0f target %.0f", i + 1,
+                     int(s.valid), unsigned(s.fault), unsigned(uint32_t(port->now() - s.stamp)), s.encoder,
+                     mks->target(i));
+      }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }

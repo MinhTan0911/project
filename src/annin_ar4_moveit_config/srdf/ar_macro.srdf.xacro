@@ -25,7 +25,7 @@
     <group_state name="upright" group="ar_manipulator">
       <joint name="${tf_prefix}joint_1" value="0" />
       <joint name="${tf_prefix}joint_2" value="0" />
-      <joint name="${tf_prefix}joint_3" value="-1.5708" />
+      <joint name="${tf_prefix}joint_3" value="-1.3788" /> <!-- -79 deg: real J3 stops at -80 (switch calibration 2026-11-12) -->
       <joint name="${tf_prefix}joint_4" value="0" />
       <joint name="${tf_prefix}joint_5" value="0" />
       <joint name="${tf_prefix}joint_6" value="0" />

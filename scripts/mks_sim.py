@@ -6,7 +6,7 @@
 
 Answers 0x34 (IO), 0x47 (config: SR_vFOC, Respond on, Active off, HmTrig High, limit-switch homing, EndLimit off),
 0x31 (encoder), 0x91 (go home: runs towards a switch ~2 motor turns away, axis = 0 there),
-F5 (absolute axis, real-time update; speed 0 = stop). Synthetic behaviour, not a driver model.
+F5 (absolute axis, real-time update, acc ramp; speed 0 = stop). Synthetic behaviour, not a driver model.
 """
 import os
 import sys
@@ -26,7 +26,7 @@ def main():
     print(os.ttyname(slave), flush=True)
     os.set_blocking(master, False)
     pos = [12345.0 * (i + 1) for i in range(6)]
-    tgt, rpm = list(pos), [0.0] * 6
+    tgt, rpm, acc, vel = list(pos), [0.0] * 6, [0] * 6, [0.0] * 6
     switch = [p + a * 2 * CPR for p, a in zip(pos, APPROACH)]
     homing = [False] * 6
     cfg = bytearray(34)
@@ -60,6 +60,8 @@ def main():
                 data = int(round(pos[a])).to_bytes(6, "big", signed=True)
             elif code == 0x34:  # IO: IN_1 high = on the switch (NC wiring)
                 data = bytes([int(switch[a] != 0.0 and (pos[a] - switch[a]) * APPROACH[a] >= 0)])
+            elif code == 0xF1:  # motor status: 5 homing, 1 stopped
+                data = bytes([5 if homing[a] else 1])
             elif code == 0x91:
                 homing[a], data = True, b"\x01"
             elif code == 0xF5:
@@ -67,9 +69,9 @@ def main():
                 axis = int.from_bytes(f[6:10], "big", signed=True)
                 homing[a] = False
                 if speed == 0:
-                    tgt[a] = pos[a]
+                    tgt[a], vel[a] = pos[a], 0.0
                 else:
-                    tgt[a], rpm[a] = float(axis), float(speed)
+                    tgt[a], rpm[a], acc[a] = float(axis), float(speed), f[5]
                 data = b"\x01"
             else:
                 continue
@@ -88,8 +90,20 @@ def main():
                 else:
                     pos[k] = nxt
                 continue
-            step, e = rpm[k] / 60 * CPR * dt, tgt[k] - pos[k]
-            pos[k] = tgt[k] if abs(e) <= step else pos[k] + (step if e > 0 else -step)
+            # F5 ramp: +1 rpm per (256-acc)*50 us (acc 0: instant), braking to stop at the target
+            e = tgt[k] - pos[k]
+            vmax = rpm[k] / 60 * CPR
+            if acc[k]:
+                a_max = CPR / 60 / ((256 - acc[k]) * 50e-6)
+                want = min(vmax, (2 * a_max * abs(e)) ** 0.5) * (1 if e > 0 else -1)
+                vel[k] += max(-a_max * dt, min(a_max * dt, want - vel[k]))
+            else:
+                vel[k] = vmax * (1 if e > 0 else -1)
+            step = vel[k] * dt
+            if abs(e) <= abs(step) or abs(e) < 1:
+                pos[k], vel[k] = tgt[k], 0.0
+            else:
+                pos[k] += step
         time.sleep(0.0005)
 
 

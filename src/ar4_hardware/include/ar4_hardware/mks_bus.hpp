@@ -27,7 +27,7 @@ struct MksJoint {
   uint16_t max_rpm{0};  // motor rpm cap for streamed setpoints
   uint8_t acc{0};       // MKS acc 0..255 for setpoints
   uint32_t home_timeout_ms{0};
-  uint16_t zero_rpm{0}; // motor rpm for the post-home move to joint 0
+  uint16_t zero_rpm{0}; // motor rpm for the post-home back-off
   double follow_rad{0}; // max |encoder - latest setpoint| while streaming (joint rad); 0 = off
   bool skip{false};     // not homed and never addressed: reported at joint 0, following its commands
   double counts_per_rad() const { return ratio * mks::counts_per_rev / (2 * M_PI); }
@@ -36,6 +36,7 @@ struct MksJoint {
 class MksBus final : public Bus {
 public:
   static constexpr uint32_t reply_timeout_ms = 20;
+  static constexpr uint32_t read_every_ms = 40; // streaming encoder refresh; Bridge needs samples < 100 ms
 
   MksBus(Transport &t, std::array<MksJoint, joints> j) : t_(t), j_(j) {}
 
@@ -65,11 +66,13 @@ public:
     return "";
   }
 
-  // 0x91 go-home on each joint in `order` (0-based), then move it |home| away from the
-  // switch to joint 0. Fills sign(): the configured one (cross-checked when the motion is
-  // clean), else the one measured from the approach direction.
+  // 0x91 go-home on each joint in `order` (0-based), then back off `backoff_rad` from the switch
+  // and stay there (Annin-like). Fills sign(): the configured one (cross-checked when the motion
+  // is clean), else the one measured from the approach direction.
+  static constexpr double backoff_rad = 3.0 * M_PI / 180;
   std::string home(const std::vector<size_t> &order, const std::function<bool()> &keep_going,
                    const std::function<void(const std::string &)> &log) {
+    const double quarter = mks::counts_per_rev / 4.0;
     for (size_t i : order) {
       const auto &j = j_[i];
       const std::string n = "J" + std::to_string(i + 1);
@@ -89,7 +92,10 @@ public:
         return halt(n + ": no encoder reply");
       double fwd = 0, back = 0; // counts moved towards + / - (servo settling makes small reversals)
       uint32_t start = t_.now(), still_since = t_.now();
-      bool moved = false, switch_seen = on_switch;
+      // Evidence of the switch: IN_1 rising during this homing (a start on the switch does not
+      // count), or the driver's reset of the axis to 0 after it was away from 0.
+      bool moved = false, open_seen = !on_switch, switch_seen = false, in1 = on_switch;
+      bool left_zero = std::llabs(last) >= 64;
       for (;;) {
         if (!keep_going())
           return halt(n + ": homing cancelled");
@@ -100,10 +106,15 @@ public:
         if (!read_axis(j.addr, c))
           return halt(n + ": encoder lost while homing");
         std::vector<uint8_t> io; // bench J3: stops on the edge of its switch, which may open again
-        if (request(j.addr, 0x34, {}, io) && (io[0] & 1))
-          switch_seen = true;
+        if (request(j.addr, 0x34, {}, io)) {
+          in1 = io[0] & 1;
+          open_seen |= !in1;
+          switch_seen |= in1 && open_seen;
+        }
         const int64_t d = c - last;
         last = c;
+        if (std::llabs(c) >= 64)
+          left_zero = true;
         if (std::llabs(d) > 4) {
           moved = true;
           still_since = t_.now();
@@ -116,68 +127,109 @@ public:
           // stall (hard stop, missing switch on IN_1, overload) - never keep pushing.
           if (std::llabs(c) >= 64) {
             // Bench 2026-11-11 (J1, J3): the driver stops on the switch and zeroes the axis
-            // later than 600 ms. Wait for that only if the switch was seen during this homing.
-            if (switch_seen && uint32_t(t_.now() - still_since) <= 3600)
+            // later than 600 ms. Wait for that only while there is evidence of the switch.
+            if ((switch_seen || in1) && uint32_t(t_.now() - still_since) <= 3600)
               continue;
             return halt(n + ": stopped before the axis was zeroed (axis " + std::to_string(c) +
-                        (switch_seen ? ", switch seen but no zero" : ", switch never seen on IN_1") +
+                        (switch_seen || in1 ? ", switch seen but no zero" : ", switch never seen on IN_1") +
                         "); stall?");
           }
-          if (!j.sign && fwd + back < mks::counts_per_rev / 4.0)
-            return halt(n + ": homing ended after too little travel to measure the direction "
-                            "(move it further from the switch, or configure its sign)");
+          if (!switch_seen && !left_zero)
+            return halt(n + ": stopped near axis 0 without the switch (IN_1 never rose, axis never left 0)");
           break; // stopped at the switch with the axis reset to 0
         }
       }
       // Bench 2026-11-11 (J1): a few counts back while stopping on the switch. A real reversal
       // (e.g. the driver backing off a closed switch) is far larger.
-      const int hs = j.home_rad < 0 ? -1 : 1;
-      const bool clean = !on_switch && fwd + back >= mks::counts_per_rev / 4.0 &&
-                         std::min(fwd, back) <= mks::counts_per_rev / 4.0;
-      if (!j.sign && !clean)
+      if (!on_switch && std::min(fwd, back) > quarter)
         return halt(n + ": direction changed while homing (+" + std::to_string(int64_t(fwd)) + " / -" +
                     std::to_string(int64_t(back)) + " counts)");
+      const bool measurable = !on_switch && fwd + back >= quarter;
+      if (!j.sign && !measurable)
+        return halt(n + ": homing ended after too little travel to measure the direction "
+                        "(move it further from the switch, or configure its sign)");
       // Reachable axis values lie opposite the approach; joint - home has sign -sign(home).
-      const int measured = hs * (fwd > back ? 1 : -1);
-      if (j.sign && clean && j.sign != measured)
+      const int hs = j.home_rad < 0 ? -1 : 1, measured = hs * (fwd > back ? 1 : -1);
+      if (j.sign && measurable && j.sign != measured)
         return halt(n + ": configured sign " + std::to_string(j.sign) +
                     " != measured " + std::to_string(measured));
-      const int approach = j.sign ? hs * j.sign : hs * measured;
-      sign_[i] = hs * approach;
-      // Joint 0 is |home| away from the switch, opposite the approach (independent of the
-      // sign of home_rad).
-      const int32_t zero = int32_t(std::lround(-approach * std::abs(j.home_rad) * j.counts_per_rad()));
+      sign_[i] = j.sign ? j.sign : measured;
+      const int approach = hs * sign_[i];
+      const int32_t off = int32_t(std::lround(-approach * backoff_rad * j.counts_per_rad()));
       log(n + ": at switch (moved +" + std::to_string(int64_t(fwd)) + " / -" + std::to_string(int64_t(back)) +
-          "); approach " + std::to_string(approach) + ", sign " +
-          std::to_string(sign_[i]) + (j.sign ? " (configured)" : " (measured)") + ", moving to joint 0 (axis " + std::to_string(zero) + ")");
-      if (!request(j.addr, 0xF5, mks::abs_axis(j.addr, j.zero_rpm, j.acc, zero), r) || r[0] != 1)
-        return halt(n + ": move to zero refused");
-      start = t_.now();
+          "); approach " + std::to_string(approach) + ", sign " + std::to_string(sign_[i]) +
+          (j.sign ? " (configured)" : " (measured)") + ", backing off 3 deg (axis " + std::to_string(off) + ")");
+      // Robot 2026-11-12 (J5, homed from on its switch): F5 refused (status 0) for > 1 s after the
+      // axis settled at 0 - the driver had not finished its homing. Wait for 0xF1 = 1 (motor stop).
+      for (uint32_t t0 = t_.now(), last_st = 0;;) {
+        if (!keep_going())
+          return halt(n + ": cancelled while waiting for the driver to finish homing");
+        if (!request(j.addr, 0xF1, {}, r))
+          return halt(n + ": no reply to status read 0xF1");
+        if (r[0] == 1)
+          break;
+        if (r[0] != last_st)
+          log(n + ": driver status " + std::to_string(r[0]) + " (5 = homing), waiting for 1 (stopped)");
+        last_st = r[0];
+        // Robot 2026-11-12 (J5, HmSpeed 60): status 3 (slowing down) for > 9 s after the zero, then
+        // stopped at axis 0 on its own. Give the driver 30 s; it is only being polled, not commanded.
+        if (uint32_t(t_.now() - t0) > 30000)
+          return halt(n + ": driver not stopped 30 s after the zero (0xF1 = " + std::to_string(r[0]) + ")");
+        t_.wait(50);
+      }
+      std::string why = "no reply";
+      for (int k = 0; k < 10; ++k, t_.wait(100)) {
+        if (!request(j.addr, 0xF5, mks::abs_axis(j.addr, j.zero_rpm, j.acc, off), r))
+          why = "no reply";
+        else if (r[0] == 1)
+          break;
+        else
+          why = "status " + std::to_string(r[0]);
+        if (k == 9)
+          return halt(n + ": back-off refused (" + why + ", 10 tries)");
+        log(n + ": back-off not accepted (" + why + "), retrying");
+      }
+      start = still_since = t_.now();
+      if (!read_axis(j.addr, last))
+        return halt(n + ": encoder lost while backing off");
       for (;;) {
         if (!keep_going())
-          return halt(n + ": cancelled while moving to zero");
-        const double turns = std::abs(double(zero)) / mks::counts_per_rev;
+          return halt(n + ": cancelled while backing off");
+        const double turns = std::abs(double(off)) / mks::counts_per_rev;
         if (uint32_t(t_.now() - start) > 3000 + uint32_t(turns * 60000.0 / std::max<uint16_t>(j.zero_rpm, 1) * 1.5))
-          return halt(n + ": move to zero timeout");
+          return halt(n + ": back-off timeout");
         t_.wait(20);
         int64_t c;
         if (!read_axis(j.addr, c))
-          return halt(n + ": encoder lost while moving to zero");
-        if (std::llabs(c - zero) <= 16)
+          return halt(n + ": encoder lost while backing off");
+        if (std::llabs(c - off) <= 16)
           break;
+        if (std::llabs(c - last) > 4)
+          still_since = t_.now();
+        else if (uint32_t(t_.now() - still_since) > 600) {
+          // Robot 2026-11-12 (J2, gravity): the servo settles ~50 counts short of the target.
+          if (std::llabs(c - off) <= mks::counts_per_rev / 64)
+            break;
+          return halt(n + ": stalled while backing off (axis " + std::to_string(c) + ", target " +
+                      std::to_string(off) + ")");
+        }
+        last = c;
       }
-      target_[i] = sent_[i] = zero;
+      target_[i] = sent_[i] = off;
+      cmd_[i] = double(off);
     }
     for (size_t i = 0; i < joints; ++i)
       if (j_[i].skip) { // shortcut: skipped joint mirrors its command (no motor); remove once it is wired
         sign_[i] = 1;
         target_[i] = sent_[i] = std::lround(-j_[i].home_rad * j_[i].counts_per_rad()); // joint 0
-        samples_[i] = {double(target_[i]), t_.now(), 0, true};
+        cmd_[i] = double(target_[i]);
+        samples_[i] = {cmd_[i], t_.now(), 0, true};
       }
     homed_ = true;
     return "";
   }
   int sign(size_t i) const { return sign_[i]; }
+  double target(size_t i) const { return cmd_[i]; } // latest commanded axis (no lead)
   bool homed() const { return homed_; }
 
   // ---- Bus (control loop, non-blocking) ----
@@ -191,10 +243,22 @@ public:
     for (size_t i = 0; i < joints; ++i) {
       if (!std::isfinite(target[i]) || std::abs(target[i]) > 2e9)
         return false;
-      const double turns = std::abs(target[i] - target_[i]) / mks::counts_per_rev;
-      const double rpm = turns / dt * 60.0 * 1.2; // feed-forward speed + 20 % margin
+      const double v = (target[i] - cmd_[i]) / dt; // commanded axis speed, counts/s
+      // feed-forward speed + 20 %, or enough to close the remaining gap in 0.25 s (else a joint that
+      // overshot or lagged while the command holds still would crawl back at 1 rpm)
+      const double ff = std::abs(v) * 1.2, gap = std::abs(target[i] - samples_[i].encoder) / 0.25;
+      const double rpm = std::max(ff, samples_[i].valid ? gap : 0.0) * 60.0 / mks::counts_per_rev;
       rpm_[i] = uint16_t(std::clamp(std::ceil(rpm), 1.0, double(j_[i].max_rpm)));
-      target_[i] = std::lround(target[i]);
+      // F5 brakes to stop at its target, so a target only one step ahead makes the motor slow down
+      // and catch up every update (robot 2026-11-12: lag, jerky). Lead it by the driver's stopping
+      // distance v^2/2A at the commanded speed; the lead shrinks to 0 as the trajectory stops.
+      const double a = mks::counts_per_rev / 60.0 / ((256 - j_[i].acc) * 50e-6); // counts/s^2
+      const double cap = 0.35 * j_[i].counts_per_rad(); // shortcut: lead capped at 20 deg joint
+      // Lead from a low-passed speed (tau 0.1 s): the lead grows with v^2, so raw command-to-command
+      // speed noise (1 ms clock, 60 Hz updates) became target jitter (robot 2026-11-12: jerky).
+      vf_[i] += (v - vf_[i]) * dt / (0.1 + dt);
+      cmd_[i] = target[i];
+      target_[i] = std::lround(target[i] + std::clamp(vf_[i] * std::abs(vf_[i]) / (2 * a), -cap, cap));
     }
     last_command_ = now;
     stop_requested_ = false;
@@ -239,7 +303,7 @@ public:
       return;
     const auto &j = j_[axis_];
     if (j.skip) {
-      samples_[axis_] = {double(target_[axis_]), now, 0, true};
+      samples_[axis_] = {cmd_[axis_], now, 0, true};
       stop_sent_[axis_] = true;
       still_[axis_] = 2;
       advance();
@@ -250,6 +314,12 @@ public:
     else if (step_ == 0 && !stop_requested_ && target_[axis_] != sent_[axis_]) {
       in_flight_ = target_[axis_]; // command() may change target_ before the reply
       send(mks::abs_axis(j.addr, rpm_[axis_], j.acc, int32_t(in_flight_)), 0xF5, now);
+    }
+    else if (step_ == 1 && !stop_requested_ && !stopping_ && samples_[axis_].valid &&
+             uint32_t(now - samples_[axis_].stamp) < read_every_ms) {
+      // Setpoint just sent and the encoder is recent: skip the read so every axis gets F5 more often
+      // (robot 2026-11-12: one F5 per axis per 33-50 ms looked jerky). Idle axes are read every round.
+      advance();
     }
     else {
       step_ = 1;
@@ -325,7 +395,7 @@ private:
     still_[axis_] = s.valid && std::abs(c - s.encoder) <= 4 ? still_[axis_] + 1 : 0;
     const auto &j = j_[axis_];
     if (homed_ && !stop_requested_ && !stopping_ && j.follow_rad > 0 && s.fault != uint16_t(Fault::invalid) &&
-        std::abs(c - double(target_[axis_])) > j.follow_rad * j.counts_per_rad())
+        std::abs(c - cmd_[axis_]) > j.follow_rad * j.counts_per_rad())
       s.fault = uint16_t(Fault::following); // latched; Bridge then sees !measured and stops all
     if (s.fault == uint16_t(Fault::following)) { // keep reading so the stop can be confirmed
       s.encoder = c, s.stamp = now, s.valid = true;
@@ -343,7 +413,9 @@ private:
   std::array<MksJoint, joints> j_;
   mks::Parser parser_;
   std::array<Sample, joints> samples_{};
-  std::array<int64_t, joints> target_{}, sent_{};
+  std::array<int64_t, joints> target_{}, sent_{}; // target_: F5 target incl. lead
+  std::array<double, joints> cmd_{};                // latest commanded axis, no lead
+  std::array<double, joints> vf_{};                 // low-passed commanded speed for the lead, counts/s
   int64_t in_flight_{0};
   std::array<uint16_t, joints> rpm_{};
   std::array<int, joints> sign_{};

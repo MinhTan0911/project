@@ -1,17 +1,20 @@
 # Upstream meshes/ar4_mk3 lacks the split Link_*_Aluminum/Motor/Col meshes; mk3 kinematics = mk5.
 mesh_dir: ar4_mk5
+# Limits calibrated to this robot's switches 2026-11-12 (Annin: J2 -42..90, J3 -89..52, J4 -180..180):
+# switch J2 -31, J3 +61, J4 -188 (ar4_hardware/config/mks_mk3.yaml, 2nd pass); limit = switch +-2 deg, the far
+# end = switch + Annin travel (J2 132, J3 141, J4 360 deg), clipped to Annin's value.
 
 j1_limit_min: !degrees -170
-j2_limit_min: !degrees -42
-j3_limit_min: !degrees -89
-j4_limit_min: !degrees -180
+j2_limit_min: !degrees -29
+j3_limit_min: !degrees -80
+j4_limit_min: !degrees -186
 j5_limit_min: !degrees -105
 j6_limit_min: !degrees -180
 
 j1_limit_max: !degrees 170
 j2_limit_max: !degrees 90
-j3_limit_max: !degrees 52
-j4_limit_max: !degrees 180
+j3_limit_max: !degrees 59
+j4_limit_max: !degrees 172
 j5_limit_max: !degrees 105
 j6_limit_max: !degrees 180
 
