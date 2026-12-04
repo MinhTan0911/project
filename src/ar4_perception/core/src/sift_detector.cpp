@@ -1,4 +1,4 @@
-#include "ar4_perception/sift_detector.hpp"
+#include "ar4_core/sift_detector.hpp"
 #include <opencv2/calib3d.hpp>
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
@@ -25,6 +25,9 @@ SiftDetector::SiftDetector(const std::vector<std::pair<std::string, cv::Mat>> & 
       sift_->detectAndCompute(gray(image), cv::noArray(), t.kp, t.desc);
     }
     if (t.kp.size() < 4) throw std::invalid_argument("Template '" + face + "' has too few SIFT keypoints");
+    t.matcher = cv::BFMatcher::create(cv::NORM_L2);  // exact, and faster than FLANN here (~2000 x 600-1100 descriptors)
+    t.matcher->add(std::vector<cv::Mat>{t.desc});
+    t.matcher->train();
     templates_.push_back(std::move(t));
   }
 }
@@ -81,6 +84,13 @@ SiftResult SiftDetector::detect(const cv::Mat & bgr) const {
       cv::dilate(r.mask, r.mask, cv::getStructuringElement(cv::MORPH_ELLIPSE, {d, d}));
     }
   }
+  if (!config_.roi_poly.empty()) {  // bin outline: drop the rectangle's corners outside it
+    cv::Mat inside = cv::Mat::zeros(crop.size(), CV_8U);
+    std::vector<cv::Point> p;
+    for (const auto & q : config_.roi_poly) p.push_back(q - roi.tl());
+    cv::fillConvexPoly(inside, p, 255);
+    r.mask &= inside;
+  }
   r.roi_bgr = cv::Mat::zeros(crop.size(), crop.type());
   crop.copyTo(r.roi_bgr, r.mask);
 
@@ -100,38 +110,47 @@ SiftResult SiftDetector::detect(const cv::Mat & bgr) const {
   r.keypoints = kp;
   if (kp.size() < 4) return r;
 
+  // Scene -> template: the ratio test then asks "unique in the template", so identical boxes in the bin do not cancel
+  // each other (template -> scene: 0-1 of 3-4 boxes found, live 2026-12-04); RANSAC keeps one box. Matched once: a
+  // scene keypoint's nearest template features do not depend on which other keypoints are left.
+  std::vector<std::vector<std::pair<int, cv::Point2f>>> matches(templates_.size());
+  for (size_t t = 0; t < templates_.size(); ++t) {
+    std::vector<std::vector<cv::DMatch>> knn;
+    templates_[t].matcher->knnMatch(desc, knn, 2);
+    for (const auto & m : knn) {
+      if (m.size() == 2 && m[0].distance < config_.ratio * m[1].distance) {
+        matches[t].emplace_back(m[0].queryIdx, templates_[t].kp[m[0].trainIdx].pt);
+      }
+    }
+  }
+
   // Several boxes: take the best one, drop its keypoints, search again on what is left.
-  std::vector<cv::KeyPoint> left = kp; cv::Mat left_desc = desc;
-  while (static_cast<int>(r.detections.size()) < config_.max_objects && left.size() >= 4) {
-    const auto d = best_face(left, left_desc, cv::Point2f(roi.tl()));
+  std::vector<char> alive(kp.size(), 1);
+  size_t n_alive = kp.size();
+  while (static_cast<int>(r.detections.size()) < config_.max_objects && n_alive >= 4) {
+    const auto d = best_face(kp, matches, alive, cv::Point2f(roi.tl()));
     if (!d) break;
     r.detections.push_back(*d);
     std::vector<cv::Point2f> quad;
     for (const auto & p : d->corners) quad.push_back(p - cv::Point2f(roi.tl()));
     // shortcut: margin = 30% of the shorter edge also drops the box's side faces; tune if boxes touch.
     const double margin = 0.3 * std::min(d->width_px, d->height_px);
-    std::vector<cv::KeyPoint> keep; cv::Mat keep_desc;
-    for (size_t i = 0; i < left.size(); ++i) {
-      if (cv::pointPolygonTest(quad, left[i].pt, true) < -margin) {keep.push_back(left[i]); keep_desc.push_back(left_desc.row(int(i)));}
+    for (size_t i = 0; i < kp.size(); ++i) {
+      if (alive[i] && cv::pointPolygonTest(quad, kp[i].pt, true) >= -margin) {alive[i] = 0; --n_alive;}
     }
-    left.swap(keep); left_desc = keep_desc;
   }
   return r;
 }
 
-std::optional<Detection> SiftDetector::best_face(const std::vector<cv::KeyPoint> & kp, const cv::Mat & desc,
+std::optional<Detection> SiftDetector::best_face(const std::vector<cv::KeyPoint> & kp,
+  const std::vector<std::vector<std::pair<int, cv::Point2f>>> & matches, const std::vector<char> & alive,
   const cv::Point2f & tl) const {
   std::optional<Detection> best;
-  cv::FlannBasedMatcher matcher;
-  matcher.add(std::vector<cv::Mat>{desc}); matcher.train();
-  for (const auto & t : templates_) {
-    std::vector<std::vector<cv::DMatch>> knn;
-    matcher.knnMatch(t.desc, knn, 2);
+  for (size_t ti = 0; ti < templates_.size(); ++ti) {
+    const auto & t = templates_[ti];
     std::vector<cv::Point2f> src, dst;
-    for (const auto & m : knn) {
-      if (m.size() == 2 && m[0].distance < config_.ratio * m[1].distance) {
-        src.push_back(t.kp[m[0].queryIdx].pt); dst.push_back(kp[m[0].trainIdx].pt);
-      }
+    for (const auto & [i, tp] : matches[ti]) {
+      if (alive[i]) {src.push_back(tp); dst.push_back(kp[i].pt);}
     }
     const auto own = config_.face_min_inliers.find(t.face);
     const int min_inliers = own != config_.face_min_inliers.end() ? own->second : config_.min_inliers;

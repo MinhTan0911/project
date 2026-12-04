@@ -1,4 +1,4 @@
-#include "ar4_perception/sift_detector.hpp"
+#include "ar4_core/sift_detector.hpp"
 #include <cv_bridge/cv_bridge.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>

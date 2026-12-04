@@ -1,18 +1,21 @@
 # Textured 3D model of the Vinamilk 180 ml box (2026-11-01). Build: python3 scripts/build_box_model.py
 # Size measured by the user with a ruler: 120 x 45 x 30 mm (templates agree: 669:245:187 px ~ 120:44:34).
 # Box frame (mm), origin at the box centre:
-#   x = length, end_a (striped bottom) at x = -60, end_b (sealed top, straw side) at x = +60
+#   x = length, end_a (top: expiry date + straw hole) at x = +60, end_b (bottom, QR) at x = -60
+#   (front template: "Vinamilk 100%" text reads upright with +x up. User checked the real box 2026-12-01: standing upright,
+#   end_a is the top and end_b the bottom; before that the two ends were swapped here.)
 #   y = width (short edge of front/back), z = thickness (short edge of long_a/long_b); front at z = +15
 # Each face: where the template's top-left, top-right and bottom-left pixel corners are on the box.
-# From the images: every long template has the striped bottom (end_a) on its left -> u = +x.
+# From the images: every long template has its striped band on the left (bottom, end_b side) -> u = +x.
 # NOT verified on the real box (check the render, then swap here and rebuild):
 #   - long_a is at y = -22.5 (= the top edge of the front template); the alternative is long_a at y = +22.5
-#   - end_a / end_b in-plane direction (u = +y); the alternative is the template turned 180 deg (u = -y)
+#   - end_a / end_b in-plane direction (u = -y: each end moved to the other end by a 180 deg turn about the front
+#     normal on 2026-12-01, in-plane as before); the alternative is the template turned 180 deg (u = +y)
 size_mm: [120.0, 45.0, 30.0]
 faces:
   front:  {tl: [-60, -22.5,  15],  tr: [60, -22.5,  15],  bl: [-60,  22.5,  15]}
   back:   {tl: [-60,  22.5, -15],  tr: [60,  22.5, -15],  bl: [-60, -22.5, -15]}
   long_a: {tl: [-60, -22.5, -15],  tr: [60, -22.5, -15],  bl: [-60, -22.5,  15]}
   long_b: {tl: [-60,  22.5,  15],  tr: [60,  22.5,  15],  bl: [-60,  22.5, -15]}
-  end_a:  {tl: [-60, -22.5,  15],  tr: [-60, 22.5,  15],  bl: [-60, -22.5, -15]}
-  end_b:  {tl: [ 60, -22.5, -15],  tr: [60,  22.5, -15],  bl: [ 60, -22.5,  15]}
+  end_a:  {tl: [ 60,  22.5,  15],  tr: [ 60, -22.5,  15],  bl: [ 60,  22.5, -15]}
+  end_b:  {tl: [-60,  22.5, -15],  tr: [-60, -22.5, -15],  bl: [-60,  22.5,  15]}

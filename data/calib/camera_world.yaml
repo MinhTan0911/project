@@ -1,0 +1,16 @@
+parent: world
+child: camera_link
+xyz:
+- 0.13024
+- -0.34796
+- 0.92288
+xyzw:
+- -0.576213
+- 0.002858
+- 0.817282
+- 0.004471
+method: 'tilt+height: ChArUco board on bin floor (plate 3.3 mm); x/y+yaw: top/left/right
+  outer rim edges (+ URDF width) on the rim plane; bin pose from ar.urdf.xacro; 2026-11-28 bin (and camera) y +0.014 m after tape J1 -> bin 175 mm'
+samples:
+- .cache/charuco/cam26_floor
+date: '2026-11-26'

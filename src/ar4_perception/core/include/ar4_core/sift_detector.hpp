@@ -11,6 +11,9 @@ namespace ar4_perception {
 
 struct SiftConfig {
   cv::Rect roi;            // pixels in the full color frame; empty = whole frame; clamped to the frame
+  // Bin outline inside roi (convex, full-frame colour px; empty = all of roi). SIFT keypoints and the depth bin
+  // cloud are kept only inside it: a tilted camera sees the bin as a quad, the rectangle's corners lie outside.
+  std::vector<cv::Point> roi_poly;
   double ratio = 0.75;     // Lowe ratio test
   int min_inliers = 20;    // > cross-face false matches seen between Coast templates (<= 12)
   std::map<std::string, int> face_min_inliers;  // per-face override of min_inliers (small end faces)
@@ -56,12 +59,16 @@ public:
   void set_background(const cv::Mat & bgr);
   SiftResult detect(const cv::Mat & bgr) const;
   cv::Rect roi_for(const cv::Size & frame) const;
+  const SiftConfig & config() const {return config_;}
 
 private:
-  struct Template {std::string face; cv::Size size; std::vector<cv::KeyPoint> kp; cv::Mat desc;};
+  struct Template {std::string face; cv::Size size; std::vector<cv::KeyPoint> kp; cv::Mat desc;
+    cv::Ptr<cv::DescriptorMatcher> matcher;};  // over desc, built once
   cv::Mat gray(const cv::Mat & bgr) const;
-  // Best face over all templates for the given scene keypoints (ROI pixels); tl = ROI offset in the frame.
-  std::optional<Detection> best_face(const std::vector<cv::KeyPoint> & kp, const cv::Mat & desc,
+  // Best face over all templates among the scene keypoints (ROI pixels) still `alive`; matches[t] = (scene keypoint,
+  // template point) pairs of template t that passed the ratio test; tl = ROI offset in the frame.
+  std::optional<Detection> best_face(const std::vector<cv::KeyPoint> & kp,
+    const std::vector<std::vector<std::pair<int, cv::Point2f>>> & matches, const std::vector<char> & alive,
     const cv::Point2f & tl) const;
   std::vector<Template> templates_;
   SiftConfig config_;

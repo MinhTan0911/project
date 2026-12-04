@@ -1,9 +1,12 @@
 #pragma once
-#include <sensor_msgs/msg/point_cloud2.hpp>
+#include <pcl/point_cloud.h>
+#include <pcl/point_types.h>
 #include <array>
 #include <limits>
 #include <string>
+
 namespace ar4_perception {
+
 struct FilterConfig {
   int mean_k{20};
   double stddev{1.0}, leaf{0.003};
@@ -14,14 +17,16 @@ struct FilterConfig {
     std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()}};
   void check() const;
 };
+
 struct FilterResult {
-  sensor_msgs::msg::PointCloud2 cloud;
+  pcl::PointCloud<pcl::PointXYZ> cloud;
   size_t input{0}, finite{0}, roi{0}, voxel{0}, sor{0};
   double elapsed_ms{0};
   std::string error;
 };
-sensor_msgs::msg::PointCloud2 empty_xyz(const std_msgs::msg::Header & header);
-FilterResult preprocess(const sensor_msgs::msg::PointCloud2 & cloud,
+
+FilterResult preprocess(const pcl::PointCloud<pcl::PointXYZ> & cloud,
   const FilterConfig & config, int64_t now_ns, double max_age = .25,
   double future = .02, const std::string & frame = "");
-}
+
+}  // namespace ar4_perception

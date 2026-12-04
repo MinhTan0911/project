@@ -1,9 +1,13 @@
-#include "ar4_perception/sift_detector.hpp"
+#include "ar4_core/sift_detector.hpp"
 #include <gtest/gtest.h>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
+#if __has_include(<opencv2/geometry.hpp>)
+#include <opencv2/geometry.hpp>
+#endif
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 
 using ar4_perception::SiftConfig;
 using ar4_perception::SiftDetector;
@@ -11,6 +15,10 @@ using ar4_perception::SiftDetector;
 namespace {
 const std::string kDir = AR4_TEMPLATE_DIR;
 const std::vector<std::string> kFaces{"front", "long_a", "long_b", "end_a", "end_b"};
+
+bool has_templates() {
+  return std::filesystem::exists(kDir + "/front.png");
+}
 
 std::vector<std::pair<std::string, cv::Mat>> templates() {
   std::vector<std::pair<std::string, cv::Mat>> t;
@@ -40,6 +48,7 @@ cv::Mat paste(cv::Mat & scene, const std::string & face, double deg, double scal
 }  // namespace
 
 TEST(SiftDetector, FindsRotatedScaledFrontWithPoseInFrame) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   for (const double up : {1.0, 2.0}) for (const bool subtract : {false, true}) {
     const cv::Mat bg = floor_image();
     cv::Mat scene = bg.clone();
@@ -66,6 +75,7 @@ TEST(SiftDetector, FindsRotatedScaledFrontWithPoseInFrame) {
 }
 
 TEST(SiftDetector, PicksTheRightFace) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   cv::Mat scene = floor_image();
   paste(scene, "end_a", -50, 0.8, {640, 360});
   const auto r = SiftDetector(templates(), SiftConfig()).detect(scene);
@@ -74,6 +84,7 @@ TEST(SiftDetector, PicksTheRightFace) {
 }
 
 TEST(SiftDetector, FaceMinInliersOverridesOnlyThatFace) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   cv::Mat scene = floor_image();
   paste(scene, "end_a", 20, 0.8, {400, 360});
   paste(scene, "front", -10, 0.5, {900, 360});
@@ -86,6 +97,7 @@ TEST(SiftDetector, FaceMinInliersOverridesOnlyThatFace) {
 }
 
 TEST(SiftDetector, StretchedEndKeepsItsOwnSize) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   // Scene end_a stretched like the template, so the stretched descriptors match (a real, unstretched end
   // matches worse: 48 -> 25 ratio matches, measured 2026-11-01).
   cv::Mat scene = floor_image(), big;
@@ -107,6 +119,7 @@ TEST(SiftDetector, StretchedEndKeepsItsOwnSize) {
 }
 
 TEST(SiftDetector, EmptyBinGivesNoDetection) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   const cv::Mat bg = floor_image();
   SiftDetector det(templates(), SiftConfig());
   EXPECT_TRUE(det.detect(bg).detections.empty());
@@ -117,6 +130,7 @@ TEST(SiftDetector, EmptyBinGivesNoDetection) {
 }
 
 TEST(SiftDetector, ShadowIsRemovedButBoxIsKept) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   const cv::Mat bg = floor_image();
   cv::Mat scene = bg.clone();
   const cv::Rect shade(700, 200, 200, 200);
@@ -137,6 +151,7 @@ TEST(SiftDetector, ShadowIsRemovedButBoxIsKept) {
 }
 
 TEST(SiftDetector, FindsTwoBoxesAtOnce) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   cv::Mat scene = floor_image();
   paste(scene, "front", 10, 0.5, {350, 250});
   paste(scene, "long_a", -20, 0.5, {850, 500});
@@ -156,6 +171,7 @@ TEST(SiftDetector, FindsTwoBoxesAtOnce) {
 }
 
 TEST(SiftDetector, RoiIsClampedAndExcludesOutsideObjects) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   cv::Mat scene = floor_image();
   paste(scene, "front", 0, 0.6, {200, 200});
   SiftConfig c; c.roi = {900, 400, 1000, 1000};  // runs past the frame edge, box is outside
@@ -167,7 +183,26 @@ TEST(SiftDetector, RoiIsClampedAndExcludesOutsideObjects) {
 }
 
 TEST(SiftDetector, RejectsBackgroundOfWrongSize) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
   SiftDetector det(templates(), SiftConfig());
   det.set_background(cv::Mat(480, 640, CV_8UC3, cv::Scalar::all(200)));
   EXPECT_THROW(det.detect(floor_image()), std::invalid_argument);
+}
+
+// Live 2026-12-04: 3 identical boxes front up -> 0-1 detections. Matching template -> scene, each template feature had
+// a near-equal match on every copy, so the ratio test threw nearly all of them away.
+TEST(SiftDetector, FindsIdenticalBoxes) {
+  if (!has_templates()) GTEST_SKIP() << "Missing template: " << kDir << "/front.png";
+  cv::Mat scene = floor_image();
+  const std::vector<cv::Point2f> at{{300, 250}, {700, 250}, {500, 520}};
+  for (const auto & p : at) paste(scene, "front", 15, 0.4, p);
+  SiftConfig c;
+  c.max_objects = 5;
+  const auto r = SiftDetector(templates(), c).detect(scene);
+  ASSERT_EQ(r.detections.size(), at.size());
+  for (const auto & p : at) {
+    bool hit = false;
+    for (const auto & d : r.detections) hit |= d.face == "front" && cv::norm(d.center - p) < 3.0;
+    EXPECT_TRUE(hit) << "box at " << p;
+  }
 }
