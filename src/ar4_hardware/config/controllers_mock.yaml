@@ -8,16 +8,16 @@ controller_manager:
 joint_trajectory_controller:
   ros__parameters:
     joints: [joint_1, joint_2, joint_3, joint_4, joint_5, joint_6]
-    command_interfaces: [position]
+    command_interfaces: [position, velocity] # velocity: trajectory speed for the MKS F5 lead/speed (no PID: position is commanded too)
     state_interfaces: [position, velocity]
     allow_partial_joints_goal: false
     allow_nonzero_velocity_at_trajectory_end: false
     constraints:
       stopped_velocity_tolerance: 0.03
-      goal_time: 1.0
-      joint_1: {trajectory: 0.15, goal: 0.02}
-      joint_2: {trajectory: 0.15, goal: 0.02}
-      joint_3: {trajectory: 0.15, goal: 0.02}
-      joint_4: {trajectory: 0.15, goal: 0.02}
-      joint_5: {trajectory: 0.15, goal: 0.02}
-      joint_6: {trajectory: 0.15, goal: 0.02}
+      goal_time: 1.0 # goal 0.005 rad = 0.29 deg; measured MKS stops land within 0.03 deg (2026-12-09)
+      joint_1: {trajectory: 0.15, goal: 0.005}
+      joint_2: {trajectory: 0.15, goal: 0.005}
+      joint_3: {trajectory: 0.15, goal: 0.005}
+      joint_4: {trajectory: 0.15, goal: 0.005}
+      joint_5: {trajectory: 0.15, goal: 0.005}
+      joint_6: {trajectory: 0.15, goal: 0.005}

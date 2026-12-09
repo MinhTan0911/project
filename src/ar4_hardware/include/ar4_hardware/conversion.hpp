@@ -32,6 +32,12 @@ public:
     }
   }
   double motor(double q) const { return interpolate(q_, m_, q); }
+  // d motor / d q at q: slope of the table segment holding q (end segments beyond the table)
+  double rate(double q) const {
+    const size_t k = size_t(std::upper_bound(q_.begin(), q_.end(), q) - q_.begin());
+    const size_t i = std::clamp<size_t>(k, 1, q_.size() - 1) - 1;
+    return (m_[i + 1] - m_[i]) / (q_[i + 1] - q_[i]);
+  }
   double joint(double m) const {
     if (m_.front() < m_.back())
       return interpolate(m_, q_, m);

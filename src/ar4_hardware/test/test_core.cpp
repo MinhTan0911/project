@@ -76,6 +76,30 @@ TEST(Conversion, LinearReverseZeroAndNonlinearJ5) {
                std::out_of_range);
   EXPECT_THROW((Conversion({0, 1, 2}, {0, 3, 2})), std::invalid_argument);
   EXPECT_THROW((Conversion({0, 1}, {0, 0})), std::invalid_argument);
+  // joint speed -> motor speed: the local table slope
+  EXPECT_DOUBLE_EQ(c.rate(0.3), -1000);
+  EXPECT_DOUBLE_EQ(j5.rate(-0.5), 100);
+  EXPECT_DOUBLE_EQ(j5.rate(0.25), 140);
+  EXPECT_DOUBLE_EQ(j5.rate(1.0), 260); // the end point uses the last segment
+}
+TEST(Bridge, NonFiniteSetpointSpeedTrips) {
+  MockBus bus;
+  Bridge bridge(bus, true);
+  for (uint32_t t = 0; t < 30; ++t)
+    bridge.tick(t);
+  Frame f;
+  f.session = 7;
+  bridge.receive(f, 30);
+  f.type = Type::arm;
+  f.sequence = 1;
+  f.deadline = 100;
+  ASSERT_EQ(bridge.receive(f, 30).type, Type::ack);
+  f.type = Type::setpoint;
+  f.sequence = 2;
+  put_double(&f.payload[48 + 2 * 8], std::numeric_limits<double>::quiet_NaN()); // J3 speed
+  EXPECT_EQ(bridge.receive(f, 30).payload[0], uint8_t(Fault::invalid));
+  EXPECT_EQ(bridge.fault(), Fault::invalid);
+  EXPECT_FALSE(bridge.armed());
 }
 struct Rig : testing::Test {
   MockBus bus;
@@ -254,14 +278,14 @@ TEST(Mock, NewestUnsentTargetReplacesOldAndStopDiscardsPending) {
     bus.tick(t);
   std::array<double, joints> target;
   target.fill(1000);
-  bus.command(target);
+  bus.command(target, {});
   target.fill(-1000);
-  bus.command(target);
+  bus.command(target, {});
   for (uint32_t t = 20; t < 60; ++t)
     bus.tick(t);
   EXPECT_LT(bus.sample(0).encoder, 0);
   target.fill(2000);
-  bus.command(target);
+  bus.command(target, {});
   bus.stop();
   const double held = bus.sample(0).encoder;
   for (uint32_t t = 60; t < 120; ++t)

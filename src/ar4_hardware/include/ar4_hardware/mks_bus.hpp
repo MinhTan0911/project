@@ -35,8 +35,19 @@ struct MksJoint {
 
 class MksBus final : public Bus {
 public:
-  static constexpr uint32_t reply_timeout_ms = 20;
+  static constexpr uint32_t reply_timeout_ms = 20; // blocking requests (homing, config)
+  // tick(): robot replies took <= 6 ms (2026-11-13). A 20 ms wait let two lost replies on one axis age its
+  // sample past stale_ms and trip the arm (runs 22/23); 10 ms leaves room to retry. Attempts x timeout per
+  // axis and round = the old 2 x 20 ms, so a silent driver does not starve the others.
+  static constexpr uint32_t stream_timeout_ms = 10;
+  static constexpr unsigned stream_attempts = 4;
   static constexpr uint32_t read_every_ms = 40; // streaming encoder refresh; Bridge needs samples < 100 ms
+  static constexpr uint32_t stale_ms = sample_fresh_ms; // Bridge limit: older samples mark the driver lost
+  static constexpr double lead_s = 0.15;        // streamed F5 target horizon: > one F5 round per axis
+  // Time to close a position error while streaming. Encoder samples reach a ~50 ms F5 round 40-70 ms
+  // old: 0.05 s hunted in the sim (rpm +-12 % p90), 0.10 s +-2.4 %; larger values overshoot a stop more.
+  static constexpr double correct_s = 0.10;
+  static constexpr double hold_s = 0.017; // half the time a streamed F5 speed holds (one F5 per axis per ~17-50 ms)
 
   MksBus(Transport &t, std::array<MksJoint, joints> j) : t_(t), j_(j) {}
 
@@ -127,8 +138,9 @@ public:
           // stall (hard stop, missing switch on IN_1, overload) - never keep pushing.
           if (std::llabs(c) >= 64) {
             // Bench 2026-11-11 (J1, J3): the driver stops on the switch and zeroes the axis
-            // later than 600 ms. Wait for that only while there is evidence of the switch.
-            if ((switch_seen || in1) && uint32_t(t_.now() - still_since) <= 3600)
+            // later than 600 ms. Wait for that while there is evidence of the switch, or after a
+            // long run (robot 2026-11-30 J3, J1: stopped on the switch, IN_1 never read high, zeroed late).
+            if ((switch_seen || in1 || fwd + back >= quarter) && uint32_t(t_.now() - still_since) <= 3600)
               continue;
             return halt(n + ": stopped before the axis was zeroed (axis " + std::to_string(c) +
                         (switch_seen || in1 ? ", switch seen but no zero" : ", switch never seen on IN_1") +
@@ -235,32 +247,54 @@ public:
   // ---- Bus (control loop, non-blocking) ----
   bool verified() const override { return homed_; }
   Sample sample(size_t i) const override { return samples_[i]; }
-  bool command(const std::array<double, joints> &target) override {
+  // Slowest streamed reply to a first attempt (exact below stream_timeout_ms: sizes it), and slowest
+  // answer counted from the first attempt incl. retries (a reply later than the timeout is matched to the retry).
+  uint32_t worst_reply_ms() const { return worst_reply_ms_; }
+  uint32_t worst_wait_ms() const { return worst_wait_ms_; }
+  uint32_t misses(size_t i) const { return misses_[i]; } // replies lost (timeouts) since start: bus health
+  bool command(const std::array<double, joints> &target, const std::array<double, joints> &velocity) override {
     if (dead_ || !homed_)
       return false;
-    const uint32_t now = t_.now();
-    const double dt = std::max(5u, uint32_t(now - last_command_)) * 0.001;
-    for (size_t i = 0; i < joints; ++i) {
-      if (!std::isfinite(target[i]) || std::abs(target[i]) > 2e9)
+    for (size_t i = 0; i < joints; ++i)
+      if (!std::isfinite(target[i]) || std::abs(target[i]) > 2e9 || !std::isfinite(velocity[i]))
         return false;
-      const double v = (target[i] - cmd_[i]) / dt; // commanded axis speed, counts/s
-      // feed-forward speed + 20 %, or enough to close the remaining gap in 0.25 s (else a joint that
-      // overshot or lagged while the command holds still would crawl back at 1 rpm)
-      const double ff = std::abs(v) * 1.2, gap = std::abs(target[i] - samples_[i].encoder) / 0.25;
-      const double rpm = std::max(ff, samples_[i].valid ? gap : 0.0) * 60.0 / mks::counts_per_rev;
-      rpm_[i] = uint16_t(std::clamp(std::ceil(rpm), 1.0, double(j_[i].max_rpm)));
-      // F5 brakes to stop at its target, so a target only one step ahead makes the motor slow down
-      // and catch up every update (robot 2026-11-12: lag, jerky). Lead it by the driver's stopping
-      // distance v^2/2A at the commanded speed; the lead shrinks to 0 as the trajectory stops.
-      const double a = mks::counts_per_rev / 60.0 / ((256 - j_[i].acc) * 50e-6); // counts/s^2
-      const double cap = 0.35 * j_[i].counts_per_rad(); // shortcut: lead capped at 20 deg joint
-      // Lead from a low-passed speed (tau 0.1 s): the lead grows with v^2, so raw command-to-command
-      // speed noise (1 ms clock, 60 Hz updates) became target jitter (robot 2026-11-12: jerky).
-      vf_[i] += (v - vf_[i]) * dt / (0.1 + dt);
+    const uint32_t now = t_.now(), dt = now - v_at_;
+    v_at_ = now;
+    for (size_t i = 0; i < joints; ++i) {
+      // F5 brakes to stop at its target. A target the motor reaches before its next F5 (one per axis
+      // per ~33-67 ms) makes it stop and restart every bus round (robot 2026-11-13: one GUI F5 ran
+      // smooth, the MoveIt stream shook; the old v^2/2A lead + 20 % overspeed got there early).
+      // So: target = command + v * lead_s (never reached while moving), speed = v plus a position
+      // correction (command - encoder) / correct_s. v is the trajectory's own speed (JTC velocity
+      // command): a speed estimated from past commands lagged ~33 ms and every stop overshot
+      // 0.11-0.18 deg and came back (robot 2026-12-09). Holding (v = 0) drops the lead at once.
+      const double v = velocity[i]; // counts/s
+      // Trajectory acceleration from consecutive JTC velocities (smooth spline samples). Without it a
+      // decelerating joint runs ahead: each F5 speed is held until the next F5 to that axis and old
+      // samples are predicted at today's lower speed (sim: 0.05 deg past the end of every stop).
+      // Holding (v = 0, also a cancel's sudden hold) uses none: the speed jump is not an acceleration.
+      const double a = v != 0 && dt >= 5 && dt <= 200 ? (v - v_[i]) / (dt * 0.001) : 0.0;
+      v_[i] = v;
       cmd_[i] = target[i];
-      target_[i] = std::lround(target[i] + std::clamp(vf_[i] * std::abs(vf_[i]) / (2 * a), -cap, cap));
+      const double cap = 0.35 * j_[i].counts_per_rad(); // shortcut: lead capped at 20 deg joint
+      double lead = v * lead_s;
+      // Decelerating: never lead past where the trajectory stops (v^2 / 2|a|). Robot 2026-12-09: in the
+      // last ~0.3 s of a stop the lead reached past the end; the joint ran ~0.1 deg beyond it and back.
+      if (a * v < 0)
+        lead = std::copysign(std::min(std::abs(lead), v * v / (2 * std::abs(a))), v);
+      target_[i] = std::lround(target[i] + std::clamp(lead, -cap, cap));
+      // encoder samples are up to ~70 ms old while streaming: predict them to now at the mean commanded
+      // speed since the sample. Sample stamps are on the tick() clock (Bridge device time), not t_.now().
+      const auto &s = samples_[i];
+      const double age = uint32_t(tick_now_ - s.stamp) * 0.001;
+      const double enc = s.valid ? s.encoder + (v - a * age / 2) * age : cmd_[i];
+      // F5 always drives towards target_: only the speed component in that direction counts
+      // (a motor ahead of the command slows down instead of speeding up). Speed aimed at the middle of
+      // the time this F5 is held.
+      const double speed = (v + a * hold_s + (cmd_[i] - enc) / correct_s) * (target_[i] >= enc ? 1 : -1);
+      const double rpm = std::max(speed, 0.0) * 60.0 / mks::counts_per_rev;
+      rpm_[i] = uint16_t(std::clamp(std::ceil(rpm), 1.0, double(j_[i].max_rpm)));
     }
-    last_command_ = now;
     stop_requested_ = false;
     stopping_ = false;
     return true;
@@ -269,6 +303,7 @@ public:
     stop_requested_ = true;
     stop_sent_.fill(false);
     still_.fill(0);
+    v_.fill(0); // a re-arm starts without the old motion's speed
   }
   bool stopped() const override {
     if (!stopping_ && !stop_requested_)
@@ -279,6 +314,7 @@ public:
     return true;
   }
   void tick(uint32_t now) override {
+    tick_now_ = now;
     uint8_t b[256];
     for (size_t n; (n = t_.read(b, sizeof b)) > 0;)
       parser_.feed(b, n);
@@ -286,14 +322,24 @@ public:
       std::vector<uint8_t> d;
       if (parser_.take(j_[axis_].addr, code_, d)) {
         busy_ = false;
+        if (!retries_)
+          worst_reply_ms_ = std::max(worst_reply_ms_, uint32_t(now - sent_at_));
+        worst_wait_ms_ = std::max(worst_wait_ms_, uint32_t(now - first_sent_at_));
         retries_ = 0;
         finish(d, now);
-      } else if (uint32_t(now - sent_at_) >= reply_timeout_ms) {
+      } else if (uint32_t(now - sent_at_) >= stream_timeout_ms) {
         busy_ = false;
-        if (++retries_ > 1) { // two misses: mark the driver, move on
-          retries_ = 0;
-          samples_[axis_].valid = false;
-          samples_[axis_].fault = uint16_t(Fault::driver);
+        ++misses_[axis_];
+        // A lost frame is normal on a noisy bus: retry while the last sample is still fresh enough for the
+        // Bridge, then skip this axis for one round; a driver that stays silent goes stale and is marked.
+        auto &s = samples_[axis_];
+        const uint32_t age = uint32_t(now - s.stamp);
+        if (++retries_ >= stream_attempts || age >= stale_ms) {
+          if (age > stale_ms) {
+            s.valid = false;
+            if (!s.fault) // keep a latched invalid/following fault: a later reply must not clear it
+              s.fault = uint16_t(Fault::driver);
+          }
           advance();
         }
       }
@@ -311,7 +357,10 @@ public:
     }
     if (step_ == 0 && stop_requested_ && !stop_sent_[axis_])
       send(mks::abs_axis(j.addr, 0, 0, 0), 0xF5, now); // speed 0, acc 0: immediate stop
-    else if (step_ == 0 && !stop_requested_ && target_[axis_] != sent_[axis_]) {
+    // also resend a changed speed: a hold keeps the target, but the rpm computed from a sample taken
+    // while still moving is too slow to close the gap (J5/J6 crawled at 1-3 rpm in the fake)
+    else if (step_ == 0 && !stop_requested_ &&
+             (target_[axis_] != sent_[axis_] || rpm_[axis_] != sent_rpm_[axis_])) {
       in_flight_ = target_[axis_]; // command() may change target_ before the reply
       send(mks::abs_axis(j.addr, rpm_[axis_], j.acc, int32_t(in_flight_)), 0xF5, now);
     }
@@ -373,6 +422,8 @@ private:
     code_ = code;
     pending_frame_ = f;
     sent_at_ = now;
+    if (!retries_)
+      first_sent_at_ = now;
     busy_ = true;
   }
   void finish(const std::vector<uint8_t> &d, uint32_t now) {
@@ -386,6 +437,7 @@ private:
         stopping_ = true;
       } else {
         sent_[axis_] = in_flight_;
+        sent_rpm_[axis_] = uint16_t(pending_frame_[3] << 8 | pending_frame_[4]);
       }
       step_ = 1;
       return;
@@ -406,6 +458,7 @@ private:
   }
   void advance() {
     step_ = 0;
+    retries_ = 0;
     axis_ = (axis_ + 1) % joints;
   }
 
@@ -413,11 +466,14 @@ private:
   std::array<MksJoint, joints> j_;
   mks::Parser parser_;
   std::array<Sample, joints> samples_{};
+  std::array<uint32_t, joints> misses_{};
+  uint32_t worst_reply_ms_{0}, worst_wait_ms_{0};
   std::array<int64_t, joints> target_{}, sent_{}; // target_: F5 target incl. lead
   std::array<double, joints> cmd_{};                // latest commanded axis, no lead
-  std::array<double, joints> vf_{};                 // low-passed commanded speed for the lead, counts/s
+  std::array<double, joints> v_{};                  // latest commanded axis speed, for the acceleration
+  uint32_t v_at_{0};                                // t_.now() of that command
   int64_t in_flight_{0};
-  std::array<uint16_t, joints> rpm_{};
+  std::array<uint16_t, joints> rpm_{}, sent_rpm_{};
   std::array<int, joints> sign_{};
   std::array<bool, joints> stop_sent_{};
   std::array<unsigned, joints> still_{};
@@ -426,7 +482,7 @@ private:
   int step_{0};
   unsigned retries_{0};
   uint8_t code_{0};
-  uint32_t sent_at_{0}, last_command_{0};
+  uint32_t sent_at_{0}, first_sent_at_{0}, tick_now_{0};
   bool busy_{false}, homed_{false}, dead_{false}, stop_requested_{false}, stopping_{false};
 };
 } // namespace ar4

@@ -47,6 +47,7 @@ struct FakeAxis {
   double wrong_way{0};    // go home first drives this far away from the switch (miswired/misread IN_1)
   uint32_t busy_ms{0}, zeroed_at{0};    // F5 refused this long after the homing zero
   double sag{0};          // a loaded joint settles this many counts below its F5 target
+  int drop{0};            // next replies lost on the bus (transient noise)
   bool in1_blind{false};  // 0x34 misses the switch while homing (pressed shorter than a poll)
   uint32_t zero_delay_ms{0}, at_switch_ms{0}; // driver zeroes the axis this long after stopping on the switch
   Bytes config = Bytes(mks::config_len, 0);
@@ -75,6 +76,10 @@ public:
     auto &a = ax[f[1] - 1];
     if (a.silent)
       return true;
+    if (a.drop > 0) {
+      --a.drop;
+      return true;
+    }
     const uint8_t code = f[2];
     Bytes data;
     if (code == 0x47) {
@@ -189,6 +194,28 @@ FakeDrivers drivers() {
 const std::vector<size_t> order{0, 1, 2, 3, 4, 5};
 auto ok = [] { return true; };
 auto quiet = [](const std::string &) {};
+// Replies arrive `lat` ms after the request: the instant fake hides the bus round time
+// (robot 2026-11-13: replies took up to 5-6 ms).
+struct Delayed final : Transport {
+  FakeDrivers &f;
+  uint32_t lat;
+  std::deque<std::pair<uint32_t, uint8_t>> q;
+  Delayed(FakeDrivers &x, uint32_t l) : f(x), lat(l) {}
+  bool write(const Bytes &b) override {
+    f.write(b);
+    for (; !f.rx.empty(); f.rx.pop_front())
+      q.push_back({f.t + lat, f.rx.front()});
+    return true;
+  }
+  size_t read(uint8_t *p, size_t n) override {
+    size_t k = 0;
+    for (; !q.empty() && q.front().first <= f.t && k < n; q.pop_front())
+      p[k++] = q.front().second;
+    return k;
+  }
+  uint32_t now() override { return f.t; }
+  void wait(uint32_t ms) override { f.advance(ms); }
+};
 } // namespace
 
 TEST(MksBus, ConfigPrecheckRejectsActiveReports) {
@@ -256,7 +283,7 @@ TEST(MksBus, HardStopBeforeSwitchHaltsQuickly) {
   const uint32_t t0 = f.t;
   const auto why = bus.home(order, ok, quiet);
   EXPECT_NE(why.find("J1: stopped before the axis was zeroed"), std::string::npos) << why;
-  EXPECT_LT(f.t - t0, 3000u); // seconds, not the 120 s timeout
+  EXPECT_LT(f.t - t0, 5000u); // seconds, not the 120 s timeout (incl. the 3.6 s late-zero wait after a long run)
   EXPECT_GE(f.stops(), joints);
 }
 
@@ -276,6 +303,13 @@ void run(FakeDrivers &f, MksBus &bus, uint32_t ms) {
     f.advance(1);
   }
 }
+// JTC velocity command while streaming `counts` per 17 ms cycle (60 Hz); `still` = holding
+std::array<double, joints> speed(double counts) {
+  std::array<double, joints> v;
+  v.fill(counts / 0.017);
+  return v;
+}
+const std::array<double, joints> still{};
 } // namespace
 
 TEST(MksBus, StreamsSetpointsAndReadsAllAxes) {
@@ -288,11 +322,11 @@ TEST(MksBus, StreamsSetpointsAndReadsAllAxes) {
   for (int cycle = 0; cycle < 30; ++cycle) { // 60 Hz, 0.5 s, +500 counts/cycle on every axis
     for (auto &v : tgt)
       v += 500;
-    ASSERT_TRUE(bus.command(tgt));
+    ASSERT_TRUE(bus.command(tgt, speed(500)));
     run(f, bus, 17);
   }
   for (int cycle = 0; cycle < 40; ++cycle) { // JTC keeps sending the final point: the lead decays to 0
-    ASSERT_TRUE(bus.command(tgt));
+    ASSERT_TRUE(bus.command(tgt, still));
     run(f, bus, 17);
   }
   for (size_t i = 0; i < joints; ++i) {
@@ -309,18 +343,66 @@ TEST(MksBus, StreamsSetpointsAndReadsAllAxes) {
 }
 
 TEST(MksBus, SilentDriverIsMarkedOthersStayValid) {
-  auto f = drivers();
-  MksBus bus(f, joints_cfg());
-  ASSERT_EQ(bus.home(order, ok, quiet), "");
-  run(f, bus, 200);
-  f.ax[2].silent = true;
-  run(f, bus, 300);
-  EXPECT_FALSE(bus.sample(2).valid);
-  EXPECT_EQ(bus.sample(2).fault, uint16_t(Fault::driver));
-  for (size_t i : {0, 1, 3, 4, 5}) {
-    EXPECT_TRUE(bus.sample(i).valid) << i;
-    EXPECT_LT(uint32_t(f.t - bus.sample(i).stamp), 100u) << i;
+  for (uint32_t lat : {0u, 3u, 5u}) {
+    auto f = drivers();
+    Delayed d(f, lat);
+    MksBus bus(d, joints_cfg());
+    ASSERT_EQ(bus.home(order, ok, quiet), "");
+    run(f, bus, 200);
+    f.ax[2].silent = true;
+    uint32_t worst = 0; // retries on the silent axis must not starve the others
+    for (int k = 0; k < 300; ++k) {
+      run(f, bus, 1);
+      for (size_t i : {0, 1, 3, 4, 5})
+        worst = std::max(worst, uint32_t(f.t - bus.sample(i).stamp));
+    }
+    EXPECT_FALSE(bus.sample(2).valid) << lat;
+    EXPECT_EQ(bus.sample(2).fault, uint16_t(Fault::driver)) << lat;
+    EXPECT_LE(worst, MksBus::stale_ms) << lat;
+    for (size_t i : {0, 1, 3, 4, 5})
+      EXPECT_TRUE(bus.sample(i).valid) << lat << " " << i;
   }
+}
+
+TEST(MksBus, LostRepliesKeepTheLastSampleWhileFresh) {
+  // run 22/23: J4 (moving) / J2 (standing still) missed 2 replies in a row -> whole arm tripped
+  for (uint32_t lat : {0u, 3u, 5u})
+    for (bool stream : {false, true})
+      for (int drop = 1; drop <= 6; ++drop) {
+        auto f = drivers();
+        Delayed d(f, lat);
+        MksBus bus(d, joints_cfg());
+        ASSERT_EQ(bus.home(order, ok, quiet), "");
+        std::array<double, joints> tgt{};
+        for (size_t i = 0; i < joints; ++i)
+          tgt[i] = bus.target(i);
+        uint32_t worst = 0; // oldest sample of any axis, as the Bridge sees it
+        for (int k = 0; k < 600; ++k) {
+          if (k % 17 == 0) {
+            for (auto &q : tgt)
+              q += stream ? 500 : 0;
+            ASSERT_TRUE(bus.command(tgt, speed(stream ? 500 : 0)));
+          }
+          if (k == 200)
+            f.ax[1].drop = drop;
+          run(f, bus, 1);
+          if (k < 150)
+            continue;
+          for (size_t i = 0; i < joints; ++i)
+            worst = std::max(worst, uint32_t(f.t - bus.sample(i).stamp));
+          const auto s = bus.sample(1);
+          if (worst <= MksBus::stale_ms) {
+            ASSERT_TRUE(s.valid) << lat << " " << stream << " " << drop << " " << k;
+            ASSERT_EQ(s.fault, 0) << lat << " " << stream << " " << drop << " " << k;
+          }
+        }
+        EXPECT_EQ(bus.misses(1), uint32_t(drop)); // every lost reply is counted
+        EXPECT_LT(bus.worst_reply_ms(), MksBus::stream_timeout_ms); // a retried reply is not a slow reply
+        if (drop <= 2) // the Bridge must not trip the arm on two lost replies
+          EXPECT_LE(worst, MksBus::stale_ms) << lat << " " << stream << " " << drop;
+        EXPECT_TRUE(bus.sample(1).valid) << drop; // recovers after the noise
+        EXPECT_EQ(bus.misses(0), 0u);
+      }
 }
 
 TEST(MksBus, RefusedSetpointLatchesFault) {
@@ -331,10 +413,83 @@ TEST(MksBus, RefusedSetpointLatchesFault) {
   std::array<double, joints> tgt{};
   for (size_t i = 0; i < joints; ++i)
     tgt[i] = f.ax[i].pos + 100;
-  ASSERT_TRUE(bus.command(tgt));
+  ASSERT_TRUE(bus.command(tgt, still));
   run(f, bus, 300);
   EXPECT_FALSE(bus.sample(4).valid);
   EXPECT_EQ(bus.sample(4).fault, uint16_t(Fault::invalid));
+  f.ax[4].refuse = false;
+  f.ax[4].drop = 10; // lost replies on the stale refused axis, then good ones
+  run(f, bus, 500);
+  EXPECT_FALSE(bus.sample(4).valid); // the refusal stays latched
+  EXPECT_EQ(bus.sample(4).fault, uint16_t(Fault::invalid));
+}
+
+TEST(MksBus, RearmAfterStopStartsWithoutTheOldLead) {
+  auto f = drivers();
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  for (int cycle = 0; cycle < 30; ++cycle) {
+    for (auto &v : tgt)
+      v += 500;
+    ASSERT_TRUE(bus.command(tgt, speed(500)));
+    run(f, bus, 17);
+  }
+  bus.stop();
+  run(f, bus, 120);
+  std::array<double, joints> hold{};
+  for (size_t i = 0; i < joints; ++i)
+    hold[i] = bus.sample(i).encoder;
+  const size_t from = f.sent.size();
+  ASSERT_TRUE(bus.command(hold, still)); // re-arm at the measured position
+  run(f, bus, 17);
+  int64_t sent = INT64_MIN;
+  for (size_t k = from; k < f.sent.size(); ++k) {
+    const auto &fr = f.sent[k];
+    if (fr.size() == 11 && fr[1] == 1 && fr[2] == 0xF5 && (fr[3] | fr[4]))
+      sent = int32_t(uint32_t(fr[6]) << 24 | uint32_t(fr[7]) << 16 | uint32_t(fr[8]) << 8 | fr[9]);
+  }
+  ASSERT_NE(sent, INT64_MIN);
+  EXPECT_NEAR(double(sent), hold[0], 1); // no lead from the motion before the stop
+}
+
+TEST(MksBus, CancelHoldIsNotTakenAsADeceleration) {
+  // JTC cancel: the command jumps to an (older) measured position with velocity 0 while the joint still
+  // runs. That speed jump is no deceleration: taken as one it would predict the encoder far ahead and
+  // drive back hard.
+  auto f = drivers();
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  std::array<double, joints> tgt{}, hold{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  for (int cycle = 0; cycle < 30; ++cycle) {
+    for (auto &v : tgt)
+      v += 500;
+    ASSERT_TRUE(bus.command(tgt, speed(500)));
+    if (cycle == 28)
+      for (size_t i = 0; i < joints; ++i)
+        hold[i] = bus.sample(i).encoder; // JTC state one cycle before the cancel
+    run(f, bus, 17);
+  }
+  const size_t from = f.sent.size();
+  ASSERT_TRUE(bus.command(hold, still));
+  run(f, bus, 17);
+  // correction only: back to the hold point at |hold - encoder| / correct_s, a few cycles of travel at most
+  const int cap = int(std::ceil(3 * 500 / MksBus::correct_s * 60 / mks::counts_per_rev)) + 1;
+  size_t n = 0;
+  for (size_t k = from; k < f.sent.size(); ++k) {
+    const auto &fr = f.sent[k];
+    if (fr.size() == 11 && fr[2] == 0xF5 && (fr[3] | fr[4])) {
+      const int32_t sent = int32_t(uint32_t(fr[6]) << 24 | uint32_t(fr[7]) << 16 | uint32_t(fr[8]) << 8 | fr[9]);
+      EXPECT_NEAR(double(sent), hold[fr[1] - 1], 1) << int(fr[1]); // no lead
+      EXPECT_LE(fr[3] << 8 | fr[4], cap) << int(fr[1]);
+      ++n;
+    }
+  }
+  EXPECT_GE(n, 3u);
 }
 
 TEST(MksBus, StopHoldsAndIsConfirmed) {
@@ -344,7 +499,7 @@ TEST(MksBus, StopHoldsAndIsConfirmed) {
   std::array<double, joints> tgt{};
   for (size_t i = 0; i < joints; ++i)
     tgt[i] = f.ax[i].pos + 200000; // far away
-  ASSERT_TRUE(bus.command(tgt));
+  ASSERT_TRUE(bus.command(tgt, still));
   run(f, bus, 100);
   bus.stop();
   EXPECT_FALSE(bus.stopped());
@@ -372,7 +527,7 @@ TEST(MksBus, FollowingErrorLatchesAndStopIsStillConfirmed) {
   while (bus.sample(2).fault == 0 && cycles < 200) {
     for (auto &v : tgt)
       v += 300;
-    ASSERT_TRUE(bus.command(tgt));
+    ASSERT_TRUE(bus.command(tgt, speed(300)));
     run(f, bus, 17);
     ++cycles;
   }
@@ -402,7 +557,7 @@ TEST(MksBus, SkippedJointIsNeverAddressedAndMirrorsCommands) {
   for (size_t i = 0; i < joints; ++i)
     tgt[i] = f.ax[i].pos;
   tgt[5] = zero6 + 1000;
-  ASSERT_TRUE(bus.command(tgt));
+  ASSERT_TRUE(bus.command(tgt, still));
   run(f, bus, 200);
   EXPECT_NEAR(bus.sample(5).encoder, zero6 + 1000, 1);
   EXPECT_EQ(bus.sample(5).fault, 0);
@@ -528,6 +683,14 @@ TEST(MksBus, ZeroFromAwayCountsAsTheSwitchEvenIfIn1IsMissed) {
   ASSERT_EQ(bus.home(order, ok, quiet), "");
 }
 
+TEST(MksBus, LateZeroAfterALongRunIsAwaitedWithoutIn1) {
+  auto f = drivers();
+  f.ax[2].in1_blind = true;     // robot 2026-11-30 J3: IN_1 never read high while homing...
+  f.ax[2].zero_delay_ms = 1500; // ...and the zero came after the 600 ms stop check
+  MksBus bus(f, signed_cfg(f));
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+}
+
 TEST(MksBus, StartOnTheSwitchAtAxisZeroStillHomes) {
   auto f = drivers();
   // J5 after an earlier homing: resting on its switch with the axis already at 0
@@ -559,7 +722,7 @@ TEST(MksBus, BackOffWaitsUntilTheDriverHasFinishedHoming) {
   EXPECT_NE(why.find("J4: driver not stopped 30 s after the zero"), std::string::npos) << why;
 }
 
-TEST(MksBus, StreamedTargetLeadsByTheStoppingDistance) {
+TEST(MksBus, StreamedTargetLeadsByTheHorizon) {
   auto f = drivers();
   const auto cfg = joints_cfg();
   MksBus bus(f, cfg);
@@ -570,16 +733,16 @@ TEST(MksBus, StreamedTargetLeadsByTheStoppingDistance) {
   for (int cycle = 0; cycle < 30; ++cycle) { // constant 500 counts per 17 ms
     for (auto &v : tgt)
       v += 500;
-    ASSERT_TRUE(bus.command(tgt));
+    ASSERT_TRUE(bus.command(tgt, speed(500)));
     run(f, bus, 17);
   }
-  // last F5 to J1: v = 500/0.017, a = 16384/60/((256-acc)*50us) -> lead v^2/2a
+  // last F5 to J1: v = 500/0.017 -> lead v * lead_s
   int64_t sent = 0;
   for (const auto &fr : f.sent)
     if (fr.size() == 11 && fr[1] == 1 && fr[2] == 0xF5 && (fr[3] | fr[4]))
       sent = int32_t(uint32_t(fr[6]) << 24 | uint32_t(fr[7]) << 16 | uint32_t(fr[8]) << 8 | fr[9]);
-  const double v = 500 / 0.017, a = mks::counts_per_rev / 60.0 / ((256 - cfg[0].acc) * 50e-6);
-  EXPECT_NEAR(double(sent) - bus.target(0), v * v / (2 * a), 300);
+  const double v = 500 / 0.017;
+  EXPECT_NEAR(double(sent) - bus.target(0), v * MksBus::lead_s, 300);
   EXPECT_DOUBLE_EQ(bus.target(0), tgt[0]); // diagnostics/following use the command, not the lead
   for (size_t i = 0; i < joints; ++i)
     EXPECT_EQ(bus.sample(i).fault, 0) << i; // the lead is not a following error
@@ -596,7 +759,7 @@ TEST(MksBus, LeadIgnoresCommandSpeedNoise) {
   for (int cycle = 0; cycle < 60; ++cycle) { // mean 500 counts/17 ms, +-20 % alternating noise
     for (auto &v : tgt)
       v += cycle % 2 ? 400 : 600;
-    ASSERT_TRUE(bus.command(tgt));
+    ASSERT_TRUE(bus.command(tgt, speed(500)));
     const size_t from = f.sent.size();
     run(f, bus, 17);
     if (cycle >= 40)
@@ -609,8 +772,103 @@ TEST(MksBus, LeadIgnoresCommandSpeedNoise) {
   }
   ASSERT_GE(leads.size(), 10u);
   const auto [lo, hi] = std::minmax_element(leads.begin(), leads.end());
-  // raw +-20 % speed noise would swing a v^2 lead by ~+-40 % (~1300 counts here)
+  // raw +-20 % speed noise would swing the v * lead_s lead by ~+-20 % (~1800 counts here)
   EXPECT_LT(*hi - *lo, 600) << *lo << ".." << *hi;
+}
+
+TEST(MksBus, SteadyStreamingNeverReachesTheTargetEarly) {
+  // Robot 2026-11-13: one long F5 from the GUI ran smooth, the MoveIt stream shook. F5 stops at its
+  // target, so a motor that reaches the streamed target before the next update stops and restarts.
+  // tick() runs on the Bridge device clock, not the transport clock (System: now - start): offset it.
+  auto f = drivers();
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  const double start = f.ax[0].pos;
+  unsigned arrived = 0, ticks = 0;
+  double from = 0;
+  for (int cycle = 0; cycle < 60; ++cycle) { // constant 500 counts per 17 ms
+    for (auto &v : tgt)
+      v += 500;
+    ASSERT_TRUE(bus.command(tgt, speed(500)));
+    if (cycle == 20)
+      from = f.ax[0].pos;
+    for (int k = 0; k < 17; ++k) {
+      bus.tick(f.t - 900);
+      f.advance(1);
+      if (cycle >= 20) {
+        ++ticks;
+        arrived += std::abs(f.ax[0].pos - f.ax[0].target) < 1;
+      }
+    }
+  }
+  EXPECT_EQ(arrived, 0u) << "J1 sat on its F5 target in " << arrived << "/" << ticks << " ms";
+  const double speed = (f.ax[0].pos - from) / (ticks * 1e-3), want = 500 / 0.017;
+  EXPECT_NEAR(speed, want, 0.05 * want); // runs at the trajectory speed, not faster
+  EXPECT_NEAR(f.ax[0].pos - start, tgt[0] - start, 0.02 * (tgt[0] - start)); // and keeps up
+}
+
+TEST(MksBus, SmoothStopDoesNotOvershoot) {
+  // MoveIt ramps the speed down; a lagging speed estimate would carry J1 past the end of the move.
+  auto f = drivers();
+  const auto cfg = joints_cfg();
+  MksBus bus(f, cfg);
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  auto step = [](int c) { return c < 30 ? 500.0 : std::max(0.0, 500.0 * (60 - c) / 30); };
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  double end = tgt[0], past = -1e9;
+  for (int c = 0; c < 100; ++c)
+    end += step(c);
+  // 30 cycles at 500 counts/17 ms (~17 deg/s J1), ramp to 0 over 30 (~16 deg/s^2), hold 40
+  for (int cycle = 0; cycle < 100; ++cycle) {
+    for (auto &v : tgt)
+      v += step(cycle);
+    ASSERT_TRUE(bus.command(tgt, speed((step(cycle) + step(cycle + 1)) / 2))); // JTC: speed at this point
+    for (int k = 0; k < 17; ++k) {
+      bus.tick(f.t);
+      f.advance(1);
+      past = std::max(past, f.ax[0].pos - end);
+    }
+  }
+  const double deg = M_PI / 180 * cfg[0].counts_per_rad();
+  // Robot 2026-12-09: every stop went 0.11-0.18 deg past the end and back (a jerk through the gear
+  // play) when the speed was estimated from the last 4 commands (~33 ms lag). With the JTC velocity: ~0.
+  EXPECT_LT(past, 0.02 * deg) << past / deg << " deg past the end";
+  EXPECT_NEAR(f.ax[0].pos, end, 1.0);
+}
+
+TEST(MksBus, DeceleratingTargetNeverPassesTheStop) {
+  // Robot 2026-12-09: in the last ~0.3 s of a stop the lead (v * lead_s) reached past the end of the move
+  // (lead > v^2 / 2a when v < lead_s * a); the joint ran towards it between two F5, ~0.1 deg past, and back.
+  auto f = drivers();
+  const auto cfg = joints_cfg();
+  MksBus bus(f, cfg);
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  auto step = [](int c) { return c < 30 ? 500.0 : std::max(0.0, 500.0 * (60 - c) / 30); };
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  double end = tgt[0], beyond = -1e9;
+  for (int c = 0; c < 100; ++c)
+    end += step(c);
+  const size_t from = f.sent.size();
+  for (int cycle = 0; cycle < 100; ++cycle) {
+    for (auto &v : tgt)
+      v += step(cycle);
+    ASSERT_TRUE(bus.command(tgt, speed((step(cycle) + step(cycle + 1)) / 2)));
+    run(f, bus, 17);
+  }
+  for (size_t k = from; k < f.sent.size(); ++k) {
+    const auto &fr = f.sent[k];
+    if (fr.size() == 11 && fr[1] == 1 && fr[2] == 0xF5 && (fr[3] | fr[4]))
+      beyond = std::max(beyond, int32_t(uint32_t(fr[6]) << 24 | uint32_t(fr[7]) << 16 | uint32_t(fr[8]) << 8 | fr[9]) - end);
+  }
+  const double deg = M_PI / 180 * cfg[0].counts_per_rad();
+  EXPECT_LT(beyond, 0.01 * deg) << beyond / deg << " deg: F5 target past the end of the move";
 }
 
 TEST(MksBus, StreamingSendsSetpointsMoreOftenThanReadsAndStaysFresh) {
@@ -625,7 +883,7 @@ TEST(MksBus, StreamingSendsSetpointsMoreOftenThanReadsAndStaysFresh) {
   for (int cycle = 0; cycle < 60; ++cycle) { // 60 Hz, 1 s, every axis moving
     for (auto &v : tgt)
       v += 500;
-    ASSERT_TRUE(bus.command(tgt));
+    ASSERT_TRUE(bus.command(tgt, speed(500)));
     for (int k = 0; k < 17; ++k) {
       bus.tick(f.t);
       f.advance(1);

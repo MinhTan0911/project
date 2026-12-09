@@ -15,7 +15,10 @@ Backends (hardware param `backend`):
   no F5/F7 from the PC), reported at 0 and simply mirroring its commands — RViz shows it moving
   while the real joint does not. The axis direction is measured while homing. Streaming uses F5 (absolute axis,
   real-time update) + 0x31 encoder reads, one request at a time; while streaming an axis whose encoder
-  sample is < 40 ms old gets only its F5 (more setpoints per second). Parameters:
+  sample is < 40 ms old gets only its F5 (more setpoints per second). The JTC sends position + velocity:
+  the F5 target leads the position by velocity × 0.15 s (never past where a decelerating move stops,
+  v²/2|a|) and its speed is the velocity plus a position
+  correction (no speed estimated from past commands: that overshot every stop, 2026-12-09). Parameters:
   `config/mks_mk3.yaml` (ratios from the Annin step sheet; home angles from upstream mk3;
   speeds conservative, untuned). Test without hardware: `scripts/mks_sim.py`.
 
@@ -36,8 +39,9 @@ The arm has **no brakes** (user, 2026-11-10): an axis that releases (F7?, power 
 
 Not yet verified on the robot: whether F7 holds or releases the shaft, switch wiring per joint, home angles/directions vs RViz,
 gravity on J2/J3 during homing, tuning of max_rpm/acc, tracking error under load. The legacy
-128-byte USB protocol / `Bridge` remain in-process (mock and mks); the old
-`firmware/ar4_mks_bridge` sketch is superseded by the passthrough.
+128-byte USB protocol / `Bridge` remain in-process (mock and mks); the old Teensy bridge
+firmware, J1 bench, `verification.md` and `physical_calibration.yaml` (design A) were archived
+2026-11-25 to `backups/design_a_teensy_bridge_2026-11-25.tar.gz`.
 
 ```bash
 cd /home/tan/f_project
@@ -78,8 +82,7 @@ cleanup/configure hardware and activate with a NEW trajectory. Reconfigure creat
 a new simulated device; this is NOT an E-stop reset procedure for physical hardware.
 No software here prevents gravity drop after power loss. Brake work is deferred.
 
-See [USB protocol](docs/usb_protocol.md), [verification](docs/verification.md),
-and [physical calibration checklist](config/physical_calibration.yaml), and
+See [USB protocol](docs/usb_protocol.md) and
 [driver identification](docs/hardware_identification.md).
 
 ## Compatibility and migration
@@ -114,7 +117,6 @@ Run all unit/integration tests after building with BUILD_TESTING=ON:
 ```
 
 This uses ROS domain 175 and temporary ROS log/lock directories. It needs local
-DDS sockets and runs no hardware I/O. See the firmware README at workspace
-`firmware/README.md` for Arduino IDE Verify and compile-only CLI instructions.
+DDS sockets and runs no hardware I/O.
 
 API reference: [Jazzy hardware components](https://control.ros.org/jazzy/doc/ros2_control/hardware_interface/doc/writing_new_hardware_component.html).

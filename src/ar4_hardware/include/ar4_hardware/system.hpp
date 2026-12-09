@@ -22,7 +22,7 @@ struct Snapshot {
   bool ready{false};
 };
 struct Command {
-  std::array<double, joints> q{};
+  std::array<double, joints> q{}, v{}; // joint rad, rad/s (JTC position + velocity commands)
   uint32_t created{0};
 };
 class System final : public hardware_interface::SystemInterface {
@@ -59,7 +59,7 @@ private:
   }
   static uint32_t now_ms();
   std::array<hardware_interface::StateInterface::SharedPtr, joints> pos_, vel_;
-  std::array<hardware_interface::CommandInterface::SharedPtr, joints> cmd_;
+  std::array<hardware_interface::CommandInterface::SharedPtr, joints> cmd_, vcmd_;
   std::vector<Conversion> conversion_;
   bool mks_{false};                       // backend: false = mock, true = real MKS bus
   std::string port_;

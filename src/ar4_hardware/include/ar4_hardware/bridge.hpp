@@ -3,6 +3,8 @@
 #include <cmath>
 
 namespace ar4 {
+// Encoder samples older than this are not measured feedback (Bridge, host snapshot, MksBus).
+constexpr uint32_t sample_fresh_ms = 100;
 struct Sample {
   double encoder{0};
   uint32_t stamp{0};
@@ -13,7 +15,8 @@ struct Bus {
   virtual ~Bus() = default;
   virtual void tick(uint32_t now) = 0;
   virtual Sample sample(size_t i) const = 0;
-  virtual bool command(const std::array<double, joints> &target) = 0;
+  // target: axis position; velocity: the trajectory's axis speed at that point (axis units/s)
+  virtual bool command(const std::array<double, joints> &target, const std::array<double, joints> &velocity) = 0;
   virtual void stop() = 0;
   virtual bool stopped() const = 0;
   virtual bool verified() const = 0;
@@ -24,7 +27,7 @@ struct UnverifiedBus final : Bus {
   Sample sample(size_t) const override {
     return {0, 0, uint16_t(Fault::unverified), false};
   }
-  bool command(const std::array<double, joints> &) override { return false; }
+  bool command(const std::array<double, joints> &, const std::array<double, joints> &) override { return false; }
   void stop() override {}
   bool stopped() const override { return false; }
   bool verified() const override { return false; }
@@ -41,7 +44,7 @@ class Bridge {
     for (size_t i = 0; i < joints; ++i) {
       auto s = bus_.sample(i);
       if (!s.valid || s.fault || !std::isfinite(s.encoder) ||
-          !fresh(now, s.stamp, 100))
+          !fresh(now, s.stamp, sample_fresh_ms))
         return false;
     }
     return true;
@@ -130,15 +133,16 @@ public:
     }
     if (!armed_)
       return reject(Fault::not_ready);
-    std::array<double, joints> target{};
+    std::array<double, joints> target{}, velocity{};
     for (size_t i = 0; i < joints; ++i) {
       target[i] = get_double(&f.payload[i * 8]);
-      if (!std::isfinite(target[i])) {
+      velocity[i] = get_double(&f.payload[48 + i * 8]);
+      if (!std::isfinite(target[i]) || !std::isfinite(velocity[i])) {
         trip(Fault::invalid);
         return reject(Fault::invalid);
       }
     }
-    if (!bus_.command(target)) {
+    if (!bus_.command(target, velocity)) {
       trip(Fault::driver);
       return reject(Fault::driver);
     }

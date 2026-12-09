@@ -23,6 +23,7 @@
         <param name="min">${p['j' + str(n) + '_limit_min']}</param>
         <param name="max">${p['j' + str(n) + '_limit_max']}</param>
       </command_interface>
+      <command_interface name="velocity" />
       <state_interface name="position" />
       <state_interface name="velocity" />
       <xacro:if value="${mks_on}">

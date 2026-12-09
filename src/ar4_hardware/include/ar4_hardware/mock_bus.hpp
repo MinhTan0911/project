@@ -20,7 +20,7 @@ public:
   bool bus_down{false};
   bool verified() const override { return true; }
   Sample sample(size_t i) const override { return samples_[i]; }
-  bool command(const std::array<double, joints> &target) override {
+  bool command(const std::array<double, joints> &target, const std::array<double, joints> &) override {
     if (bus_down)
       return false;
     for (double v : target)

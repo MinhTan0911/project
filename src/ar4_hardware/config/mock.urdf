@@ -53,6 +53,7 @@
         <param name="min">-3</param>
         <param name="max">3</param>
       </command_interface>
+      <command_interface name="velocity" />
       <state_interface name="position" />
       <state_interface name="velocity" />
     </joint>
@@ -61,6 +62,7 @@
         <param name="min">-3</param>
         <param name="max">3</param>
       </command_interface>
+      <command_interface name="velocity" />
       <state_interface name="position" />
       <state_interface name="velocity" />
     </joint>
@@ -69,6 +71,7 @@
         <param name="min">-3</param>
         <param name="max">3</param>
       </command_interface>
+      <command_interface name="velocity" />
       <state_interface name="position" />
       <state_interface name="velocity" />
     </joint>
@@ -77,6 +80,7 @@
         <param name="min">-3</param>
         <param name="max">3</param>
       </command_interface>
+      <command_interface name="velocity" />
       <state_interface name="position" />
       <state_interface name="velocity" />
     </joint>
@@ -85,6 +89,7 @@
         <param name="min">-3</param>
         <param name="max">3</param>
       </command_interface>
+      <command_interface name="velocity" />
       <state_interface name="position" />
       <state_interface name="velocity" />
     </joint>
@@ -93,6 +98,7 @@
         <param name="min">-3</param>
         <param name="max">3</param>
       </command_interface>
+      <command_interface name="velocity" />
       <state_interface name="position" />
       <state_interface name="velocity" />
     </joint>

@@ -1,5 +1,11 @@
 # AR4 USB bridge protocol v1
 
+> **Status 2026-11-25 (user decision):** design A (Teensy runs this bridge) was dropped and
+> archived. These frames and `Bridge` now run only inside the PC process (`System` worker) as
+> the supervision layer for both backends; nothing below goes over the wire. The Teensy runs
+> `tests/mks_passthrough`, and MKS RS485 is implemented in `mks_bus.hpp`/`mks_codec.hpp`.
+> Statements below that MKS commands are unimplemented are historical.
+
 This is a **new PC–Teensy contract defined by this project**, not an MKS protocol.
 `protocol.hpp` and `bridge.hpp` are the canonical implementation shared by host,
 mock and Arduino library. MKS register addresses, checksums, baud and commands
@@ -40,7 +46,7 @@ running even if the host stops draining TX. No blocking serial read or flush.
 |---|---:|---|
 | HELLO | 1 | Empty; sequence must be 0 |
 | ARM | 2 | Empty; requires measured, fresh, homed, fault-free state |
-| SETPOINT | 3 | Six binary64 motor targets, offsets 0,8,16,24,32,40 |
+| SETPOINT | 3 | Six binary64 motor targets, offsets 0,8,16,24,32,40; six binary64 motor speeds (units/s, from the trajectory), offsets 48..88 |
 | STOP | 4 | Empty; requests bus stop, never asserts physical stop completion |
 | FEEDBACK | 5 | Layout below |
 | ACK | 6 | Empty; same sequence as request |
@@ -123,7 +129,7 @@ Two points represent linear gearing. J5 must use its validated screw/linkage cur
 with sufficient measured points and an interpolation error bound over the allowed
 range. Real tables are not supplied. Mock uses 1000 motor units per radian.
 
-`physical_calibration.yaml` records the known pin/model source and explicitly
-unknown calibration. The old STEP/DIR `steps_per_deg`, AS5600 signs and old homing
+The mks backend's parameters live in `config/mks_mk3.yaml` (the old
+`physical_calibration.yaml` checklist was archived with design A). The old STEP/DIR `steps_per_deg`, AS5600 signs and old homing
 logic are not MKS encoder conversion. Limit hit blocks **all** motion and latches
 fault; no automatic limit backoff, homing or E-stop reset is implemented.

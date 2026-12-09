@@ -69,8 +69,9 @@ System::on_init(const hardware_interface::HardwareComponentInterfaceParams &p) {
   for (size_t i = 0; i < joints; ++i) {
     const auto &j = info_.joints[i];
     if (j.name != "joint_" + std::to_string(i + 1) ||
-        j.command_interfaces.size() != 1 ||
+        j.command_interfaces.size() != 2 ||
         j.command_interfaces[0].name != "position" ||
+        j.command_interfaces[1].name != "velocity" ||
         j.state_interfaces.size() != 2 ||
         j.state_interfaces[0].name != "position" ||
         j.state_interfaces[1].name != "velocity")
@@ -134,6 +135,7 @@ Callback System::on_configure(const rclcpp_lifecycle::State &) {
     pos_[i] = get_state_interface_handle(n + "/position");
     vel_[i] = get_state_interface_handle(n + "/velocity");
     cmd_[i] = get_command_interface_handle(n + "/position");
+    vcmd_[i] = get_command_interface_handle(n + "/velocity");
   }
   diag_ = get_node()->create_publisher<diagnostic_msgs::msg::DiagnosticArray>(
       "/diagnostics", 10);
@@ -189,12 +191,13 @@ Callback System::on_activate(const rclcpp_lifecycle::State &) {
     return Callback::ERROR;
   for (size_t i = 0; i < joints; ++i) {
     set_command(cmd_[i], s.position[i], true);
+    set_command(vcmd_[i], 0.0, true);
     set_state(pos_[i], s.position[i], true);
     set_state(vel_[i], s.velocity[i], true);
   }
   {
     std::lock_guard<std::mutex> lock(command_mutex_);
-    command_ = {s.position, now_ms()};
+    command_ = {s.position, {}, now_ms()};
     command_pending_ = true;
   }
   arm_ = true;
@@ -262,9 +265,10 @@ Return System::write(const rclcpp::Time &, const rclcpp::Duration &) {
   Command c;
   c.created = now_ms();
   for (size_t i = 0; i < joints; ++i) {
-    if (!get_command(cmd_[i], c.q[i], false))
+    if (!get_command(cmd_[i], c.q[i], false) || !get_command(vcmd_[i], c.v[i], false))
       return Return::OK;
-    if (!std::isfinite(c.q[i]) || c.q[i] < lower_[i] - 0.01 || c.q[i] > upper_[i] + 0.01) {
+    if (!std::isfinite(c.q[i]) || c.q[i] < lower_[i] - 0.01 || c.q[i] > upper_[i] + 0.01 ||
+        !std::isfinite(c.v[i])) {
       fail(Fault::invalid);
       return Return::ERROR;
     }
@@ -325,6 +329,8 @@ void System::worker() {
   bool connected = true;
   bool known_session = false;
   bool reported = false;
+  std::array<uint32_t, joints> seen_misses{};
+  uint32_t last_miss_log = 0, worst_reply = 0, worst_wait = 0;
   unsigned stop_attempts = 0;
   uint32_t expected_ack = 0;
   auto consume = [&](const Frame &f) {
@@ -366,9 +372,9 @@ void System::worker() {
                      uint16_t(p[12] | uint16_t(p[13]) << 8), p[14] != 0};
       s.age[i] = uint32_t(device_time - current.stamp);
       s.driver_fault[i] = current.fault;
-      s.valid[i] = current.valid && !current.fault && s.age[i] <= 100 &&
+      s.valid[i] = current.valid && !current.fault && s.age[i] <= sample_fresh_ms &&
                    std::isfinite(current.encoder);
-      if (!current.valid || current.fault || s.age[i] > 100 ||
+      if (!current.valid || current.fault || s.age[i] > sample_fresh_ms ||
           !std::isfinite(current.encoder)) {
         s.ready = false;
         continue;
@@ -490,6 +496,7 @@ void System::worker() {
         f.deadline = device_time + 80;
         for (size_t i = 0; i < joints; ++i) {
           put_double(&f.payload[i * 8], conversion_[i].motor(c.q[i]));
+          put_double(&f.payload[48 + i * 8], conversion_[i].rate(c.q[i]) * c.v[i]);
         }
         send(f);
       }
@@ -501,6 +508,22 @@ void System::worker() {
     if (!fresh(now_ms(), last_rx, 100)) {
       fail(Fault::stale);
     }
+    const bool log_misses = uint32_t(now - last_miss_log) >= 1000; // at most once a second: a dead driver
+    if (log_misses)                                                  // times out every 10 ms
+      last_miss_log = now;
+    if (mks && log_misses && (mks->worst_reply_ms() > worst_reply || mks->worst_wait_ms() > worst_wait)) {
+      worst_reply = mks->worst_reply_ms(); // first attempt: sizes stream_timeout_ms
+      worst_wait = mks->worst_wait_ms();
+      RCLCPP_INFO(get_logger(), "MKS slowest reply so far: %u ms first attempt (timeout %u), %u ms incl. retries",
+                  unsigned(worst_reply), unsigned(MksBus::stream_timeout_ms), unsigned(mks->worst_wait_ms()));
+    }
+    for (size_t i = 0; mks && log_misses && i < joints; ++i) // RS485 health: lost replies per axis
+      if (mks->misses(i) != seen_misses[i]) {
+        RCLCPP_WARN(get_logger(), "MKS J%zu: %u reply(s) lost or later than %u ms (%u so far)", i + 1,
+                    unsigned(mks->misses(i) - seen_misses[i]), unsigned(MksBus::stream_timeout_ms),
+                    unsigned(mks->misses(i)));
+        seen_misses[i] = mks->misses(i);
+      }
     if (host_fault_ && !reported) {
       reported = true;
       RCLCPP_ERROR(get_logger(), "%s worker latched fault %u", mks_ ? "MKS" : "Mock",
@@ -508,7 +531,7 @@ void System::worker() {
       for (size_t i = 0; mks && i < joints; ++i) { // which axis tripped it (stale hides driver/following)
         const auto s = mks->sample(i);
         RCLCPP_ERROR(get_logger(), "  J%zu valid %d fault %u age %u ms encoder %.0f target %.0f", i + 1,
-                     int(s.valid), unsigned(s.fault), unsigned(uint32_t(port->now() - s.stamp)), s.encoder,
+                     int(s.valid), unsigned(s.fault), unsigned(uint32_t(now_ms() - start - s.stamp)), s.encoder,
                      mks->target(i));
       }
     }
@@ -517,6 +540,18 @@ void System::worker() {
   Frame stop;
   stop.type = Type::stop;
   send(stop);
+  // run_ is false (cleanup/shutdown/Ctrl-C): the stop above only flags MksBus. Send the speed-0 F5 round
+  // before the port closes, else the drivers run on to the last streamed target (command + lead).
+  if (mks && mks->homed()) {
+    if (!mks->stopped())
+      mks->stop();
+    for (const uint32_t t0 = now_ms(); !mks->stopped() && uint32_t(now_ms() - t0) < 500;) {
+      mks->tick(uint32_t(now_ms() - start));
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    if (!mks->stopped())
+      RCLCPP_ERROR(get_logger(), "MKS: stop not confirmed before closing the port");
+  }
 }
 void System::diagnostics() {
   Snapshot s;
