@@ -1,105 +1,128 @@
-# Astra Pro camera workspace — ROS 2 Jazzy
+# AR4 bin picking — ROS 2 Jazzy
 
-Pipeline stage **0 (Input)** for the fixed, eye-to-hand Astra Pro.
-Source: https://github.com/orbbec/ros2_astra_camera
-Upstream revision: `f7e71d9ce806e788cb48d8580aac2c778fba4214`.
-This is the original Astra Pro OpenNI2/UVC driver configuration, not Astra Pro Plus.
+A 6-DOF **Annin Robotics AR4** arm picks milk boxes (Vinamilk 180 ml, 123 × 46 × 32 mm) out of a bin.
+A fixed **Orbbec Astra Pro** RGB-D camera looks into the bin (eye-to-hand). The perception pipeline finds
+the boxes and a suction point, and MoveIt 2 plans the arm motion. The joints are **MKS SERVO** closed-loop
+stepper drivers on one RS485 bus, reached through a Teensy 4.1.
 
-## First use
+Operating notes with every command (Vietnamese): **[VAN_HANH.md](VAN_HANH.md)**.
 
-Run once in your own terminal (sudo will request your password):
+## System overview
 
-```bash
-cd /home/tan/f_project
-./scripts/install_camera_usb_rules.sh
+```
+ Astra Pro ──► ar4_perception ──► /ar4_pipeline/pick_pose        (pick FSM: not written yet)
+ (RGB 640x480    SIFT on 6 box-face templates
+  + registered   + depth plane / clustering + ICP
+  depth)         → box poses, ranked suction point
+
+ RViz / scripts ──► MoveIt 2 (OMPL, Pilz; custom analytic IK) ──► JointTrajectoryController
+                                                                     │ position + velocity, 60 Hz
+                     ar4_hardware (ros2_control SystemInterface) ◄───┘
+                     supervision: limits, watchdog, E-stop, faults; mock or MKS backend
+                                     │ USB
+                     Teensy 4.1 ── byte passthrough + local E-stop / host watchdog
+                                     │ RS485, 115200
+                     6 × MKS SERVO42D/57D/28D/35D ── motor closed loop, homing to limit switches
 ```
 
-Connect/reconnect the camera, then start it:
+Control split: the **PC** does IK/FK, trajectory planning and sampling, and unit conversion. The **Teensy**
+only does local supervision. The **MKS drivers** close the motor loop. There is no PID, IK or planner on the
+Teensy.
+
+## Packages and folders
+
+| Path | What it is |
+|---|---|
+| `src/annin_ar4_description` | URDF/xacro of the arm (mk3 geometry) and the work cell: table, bin, camera post |
+| `src/annin_ar4_moveit_config` | MoveIt 2 config, `demo.launch.py` (mock or real robot), hand-eye RViz launch |
+| `src/ar4_custom_ik_plugin` | Analytic IK plugin for MoveIt (wrist kept at J4 ∈ [−90°, 90°]) |
+| `src/ar4_hardware` | ros2_control hardware plugin: mock backend and MKS RS485 backend (homing, F5 streaming) |
+| `src/ar4_perception` | Perception library `ar4_core`, `pipeline_node`, offline tools (replay, synthetic eval) |
+| `tests/mks_passthrough` | Teensy 4.1 firmware: USB ↔ RS485 passthrough with E-stop and watchdog |
+| `scripts/` | Camera start and udev rules, MKS RS485 tools (`mks_tool.py` GUI, `mks_rs485.py`, `mks_sim.py`), ChArUco intrinsics, SIFT template capture |
+| `models/` | Box model (PLY) and SIFT face templates |
+| `data/` | Camera calibration (`data/calib`), hand-eye samples, live perception test cases, MKS config dump |
+| `patches/` | Local changes to the two external source repos (see Setup) |
+| `docs/reports/` | Thesis reports (software audit, vision report, PPF report, flowchart) |
+| `PROJECT_MEMORY.md`, `AGENTS.md` | Project log and current decisions; rules for AI coding agents |
+
+## Setup
+
+Ubuntu 24.04, ROS 2 Jazzy, MoveIt 2, ros2_control, OpenCV 4, PCL. Paths in the scripts and docs assume the
+workspace is at `/home/tan/f_project`.
+
+Two packages come from external repos with local fixes for Jazzy, kept as patches:
+
+| Folder | Upstream | Base commit | Patch |
+|---|---|---|---|
+| `src/ros2_astra_camera` | https://github.com/orbbec/ros2_astra_camera (`master`) | `f7e71d9` | `patches/ros2_astra_camera.patch`: Jazzy includes and API, `astra_pro_jazzy.launch.py`, depth `camera_info` when registered, UVC mode crash |
+| `src/moveit2_calibration` | https://github.com/AndrejOrsula/moveit2_calibration (`ros2_port`) | `0263c8c` | `patches/moveit2_calibration.patch`: Jazzy header fixes |
 
 ```bash
-./scripts/start_camera.sh
-```
+git clone git@github.com:MinhTan0911/project.git f_project && cd f_project
+git clone https://github.com/orbbec/ros2_astra_camera.git src/ros2_astra_camera
+git -C src/ros2_astra_camera checkout f7e71d9ce806e788cb48d8580aac2c778fba4214
+git -C src/ros2_astra_camera apply ../../patches/ros2_astra_camera.patch
+git clone -b ros2_port https://github.com/AndrejOrsula/moveit2_calibration.git src/moveit2_calibration
+git -C src/moveit2_calibration checkout 0263c8c8aa8f1b548bf152969900d74b3fbf9a75
+git -C src/moveit2_calibration apply ../../patches/moveit2_calibration.patch
 
-The script sources Jazzy and this workspace automatically. Ctrl+C stops the camera.
-The native Python launch file can also be run after sourcing the workspace:
-
-```bash
-ros2 launch astra_camera astra_pro_jazzy.launch.py
-```
-
-## Configuration and topics
-
-RGB and depth: 640×480 at 30 FPS. XYZ point cloud enabled; IR image stream and
-colored point cloud disabled. Depth registration remains off until RGB/depth
-alignment has been checked on real hardware. No world-to-camera transform is
-invented: eye-to-hand calibration is a separate step.
-
-Expected topics after the camera opens:
-
-- `/camera/rgb/image_raw` and `/camera/rgb/camera_info`
-- `/camera/depth/image_raw` and `/camera/depth/camera_info`
-- `/camera/depth/points`
-
-RGB is remapped from the upstream `color` topic namespace. Images and camera info
-must be consumed together; use the returned optical frame IDs and camera intrinsics.
-The launch defaults to RGB USB ID `2bc5:0501`; inspect `lsusb` if RGB does not open.
-For a verified different product ID, pass its decimal value as `uvc_product_id:=...`.
-
-## Verify on hardware
-
-In another terminal, use the setup matching your shell:
-
-```bash
-# Bash
 source /opt/ros/jazzy/setup.bash
-source /home/tan/f_project/install/setup.bash
-# For zsh use setup.zsh instead of setup.bash for both commands.
-ros2 run astra_camera list_devices_node
-ros2 topic list
-ros2 topic hz /camera/rgb/image_raw
-ros2 topic hz /camera/depth/points
+rosdep install --from-paths src --ignore-src -y
+colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
+./scripts/install_camera_usb_rules.sh      # once, needs sudo; reconnect the camera afterwards
 ```
 
-Stop each `topic hz` command with Ctrl+C before running the next.
-In RViz2, use the point cloud header frame as Fixed Frame and add PointCloud2
-(`/camera/depth/points`) and Image (`/camera/rgb/image_raw`). If nothing appears,
-check publisher QoS using `ros2 topic info -v` and match RViz reliability.
+If GCC crashes while compiling the camera driver, build it alone with one job:
+`CMAKE_BUILD_PARALLEL_LEVEL=1 MAKEFLAGS=-j1 colcon build --symlink-install --executor sequential --packages-select astra_camera_msgs astra_camera`.
 
-## Rebuild
+The two patches were checked to reproduce the local trees exactly. The full sequence above has not been
+run from a fresh clone.
+
+## Running
 
 ```bash
-bash -c 'source /opt/ros/jazzy/setup.bash && CMAKE_BUILD_PARALLEL_LEVEL=1 MAKEFLAGS=-j1 colcon build --symlink-install --executor sequential --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF'
+source /opt/ros/jazzy/setup.bash && source install/setup.bash
+
+# Simulated arm (default, no hardware)
+ros2 launch annin_ar4_moveit_config demo.launch.py
+
+# Real arm: homes all six joints at start-up, keep a hand on the E-stop
+ros2 launch annin_ar4_moveit_config demo.launch.py backend:=mks \
+  port:=/dev/serial/by-id/usb-Teensyduino_USB_Serial_<serial>-if00
+
+# Camera for perception (colour 640x480 + depth registered to colour + calibrated intrinsics)
+scripts/start_camera.sh depth_registration:=true \
+  color_info_url:=file://$PWD/data/calib/astra_color_640x480.yaml
+
+# Perception: runs once per service call, publishes ~/poses, ~/pick_pose, ~/debug_image
+ros2 launch ar4_perception pipeline.launch.py
+ros2 service call /ar4_pipeline/detect std_srvs/srv/Trigger
 ```
 
-Local Jazzy adaptations: `cv_bridge` and `image_geometry` `.hpp` includes,
-`OnSetParametersCallbackHandle::OnSetParametersCallbackType`, explicit `<cstdint>`,
-and respecting CMake build type instead of forcing Debug. Other-model and legacy XML launch examples have been removed; use the Python launch above on Jazzy.
-Single-process compilation avoids a GCC internal crash observed during setup.
+The MKS drivers must be configured first (mode SR_vFOC, address 1–6, limit-switch homing).
+`backend:=mks` checks this and refuses to start otherwise. See VAN_HANH.md §2, and §7 for calibration:
+joint zeros, camera intrinsics, camera pose, and hand-eye. Hand-eye uses only the MoveIt calibration plugin
+(`handeye_rviz.launch.py`).
 
-The main dependencies were already installed on this machine. USB rules are installed, and live RGB, depth, point clouds, and camera info have been verified.
+## Tests (no robot)
 
-## Setup verification result
+```bash
+scripts/test_ar4_hardware.sh                       # ar4_hardware with the mock backend
+colcon test --packages-select ar4_hardware ar4_perception annin_ar4_moveit_config && colcon test-result --verbose
+python3 scripts/test_mks_rs485.py                  # MKS packet codec
+```
 
-Both packages built successfully on Ubuntu 24.04 / ROS 2 Jazzy. The installed
-Python launch passed argument validation. After installing USB rules and reconnecting,
-USB detected RGB `2bc5:0501` and depth `2bc5:0403`. OpenNI detected one Astra.
-Live subscriptions received all five expected topics:
+## Status (2026-12-09)
 
-- RGB: 640×480, `rgb8`, `camera_color_optical_frame`.
-- Depth: 640×480, `16UC1` (driver configured in millimeters), `camera_depth_optical_frame`.
-- XYZ cloud: 640×480, fields x/y/z, `camera_depth_optical_frame`.
-- RGB and depth camera info: 640×480 with nonzero focal lengths.
-
-This confirms streaming, not geometric calibration or RGB/depth alignment accuracy.
-The upstream driver emits a duplicate plugin-factory warning and USB thread priority
-warning; neither prevented the observed streams.
-
-The setup verification above is a prior recorded result. Operating notes (Vietnamese): [VAN_HANH.md](VAN_HANH.md).
-
-## AR4 PC-planned MKS bridge
-
-The new [ar4_hardware package](src/ar4_hardware/README.md) provides the Jazzy
-position-control plugin (mock and real MKS RS485 backends), dynamic mock, in-process
-supervision and fault tests. The Teensy runs only `tests/mks_passthrough` (byte
-passthrough with E-stop and host watchdog). The old Teensy bridge firmware and J1 bench
-(design A) were removed 2026-11-25; they remain in git history.
+- **Arm:** homing of all six joints, MoveIt planning and execution on the real robot. The JTC streams
+  position + velocity; stops overshoot about 0.03° on average (J2) and end within 0.1° of the goal.
+- **Perception:** live scene with 4 boxes: all 4 poses in 10/10 runs, 410–580 ms. On 100 synthetic scenes
+  the right box is picked in 98; pose error p90 is 1.56 mm / 1.09°.
+- **Not done:** suction gripper and its TCP, the pick-and-place state machine, and a node that consumes
+  `pick_pose`.
+- **Known limits:**
+  - Hand-eye calibration does not reach its acceptance threshold because of J5 belt backlash
+    (~14° by hand) and the J5 zero. The camera pose comes from the bin geometry (`data/calib/camera_world.yaml`).
+  - The RS485 bus occasionally goes silent (stale fault). Robot planning uses 30°/s and 15°/s² with a
+    trapezoidal profile.

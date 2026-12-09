@@ -1,0 +1,3380 @@
+diff --git a/README.MD b/README.MD
+index 197df01..3fa9d08 100644
+--- a/README.MD
++++ b/README.MD
+@@ -1,423 +1,30 @@
+-# ros2_astra_camera
++# Astra Pro — ROS 2 Jazzy
+ 
+-A ROS2 driver for Orbbec 3D cameras
++This checkout is scoped to one Orbbec Astra Pro on Ubuntu 24.04.
++Upstream: https://github.com/orbbec/ros2_astra_camera
++Base revision: `f7e71d9ce806e788cb48d8580aac2c778fba4214`; local Jazzy adaptations apply.
+ 
+-## Install dependencies
+-
+-### ROS2
+-
+-● Please refer to the
+-official [ROS 2 installation guide](https://docs.ros.org/en/galactic/Installation/Ubuntu-Install-Debians.html)
+-
+-### other dependencies
+-
+-● Install dependencies (be careful with your ROS distribution)
+-
+-```bash
+- Assuming you have sourced the ros environment, same below
+-sudo apt install libgflags-dev  ros-$ROS_DISTRO-image-geometry ros-$ROS_DISTRO-camera-info-manager\
+-ros-$ROS_DISTRO-image-transport ros-$ROS_DISTRO-image-publisher libgoogle-glog-dev libusb-1.0-0-dev libeigen3-dev
+-
+-```
+-
+-● Install libuvc
+-
+-```bash
+-git clone https://github.com/libuvc/libuvc.git
+-cd libuvc
+-mkdir build && cd build
+-cmake .. && make -j4
+-sudo make install
+-sudo ldconfig # Refreshing the link library
+-```
+-
+-### Getting Started
+-
+-#### Use cases
+-
+-● Create a new ros2 workspace
+-
+-```bash
+-mkdir -p ~/ros2_ws/src
+-```
+-
+-● Extract and copy openNISDk_ROS2_xxx.tar.gz to ~/ros2_ws/src/
+-● Install libusb rules
+-
+-```bash
+-cd ~/ros2_ws/src/ros2_astra_camera/astra_camera/scripts
+-sudo bash install.sh
+-sudo udevadm control --reload-rules && sudo udevadm trigger
+-```
+-
+-● Compiling
+-
+-```bash
+- cd ~/ros2_ws
+-source /opt/ros/galactic/setup.bash 
+-colcon build --event-handlers  console_direct+  --cmake-args  -DCMAKE_BUILD_TYPE=Release
+-```
+-
+-Starting the camera
+-
+-● In terminal 1
+-
+-```bash
+-source /opt/ros/galactic/setup.bash 
+-source ./install/setup.bash 
+-ros2 launch astra_camera astra.launch.xml
+-```
+-
+-● In terminal 2
+-
+-```bash
+-source /opt/ros/galactic/setup.bash 
+-source ./install/setup.bash 
+-rviz2
+-```
+-
+-● List topics / services/ parameters (open a new terminal)
+-
+-```bash
+-source /opt/ros/galactic/setup.bash 
+-ros2 topic list
+-ros2 service list 
+-ros2 param list
+-```
+-
+-Select the topic you want to display
+-
+-● Get camera parameters
+-
+-```bash
+-ros2 service call /camera/get_camera_info astra_camera_msgs/srv/GetCameraInfo '{}'
+-```
+-
+-● Check camera parameters, please refer to the ROS documentation for the meaning of the specific fields of the camera
+-parameters  [camera info](http://docs.ros.org/en/melodic/api/sensor_msgs/html/msg/CameraInfo.html)
+-
+-```bash
+-ros2 topic echo /camera/depth/camera_info
+-ros2 topic echo /camera/color/camera_info
+-```
+-
+-● Check device information
+-
+-```bash
+-ros2 service call /camera/get_device_info astra_camera_msgs/srv/GetDeviceInfo '{}'
+-```
+-
+-● Get the SDK version
+-
+-```bash
+-ros2 service call /camera/get_sdk_version  astra_camera_msgs/srv/GetString "{}"
+-```
+-
+-● Set/get (auto) exposure
+-
+-```bash
+- # Auto exposure switch. For setting the exposure manually, please turn off the auto exposure first
+- ros2 service call /camera/set_color_auto_exposure std_srvs/srv/SetBool '{data: false}' 
+- ros2 service call /camera/set_uvc_auto_exposure std_srvs/srv/SetBool '{data: false}'
+- ros2 service call /camera/set_ir_auto_exposure std_srvs/srv/SetBool "{data: false}"
+-    
+-# Setting exposure values
+-ros2 service call /camera/set_ir_exposure astra_camera_msgs/srv/SetInt32 "{data: 2000}"
+-ros2 service call /camera/set_color_exposure astra_camera_msgs/srv/SetInt32 "{data: 2000}"
+-ros2 service call /camera/set_uvc_exposure astra_camera_msgs/srv/SetInt32 "{data: 2000}"
+- # Get exposure
+- ros2 service call /camera/get_ir_exposure astra_camera_msgs/srv/GetInt32 "{}"
+- ros2 service call /camera/get_color_exposure astra_camera_msgs/srv/GetInt32 "{}"
+- ros2 service call /camera/get_uvc_exposure astra_camera_msgs/srv/GetInt32 "{}"
+-```
+-
+-● Set/get gain
+-
+-```bash
+-# Get Gain
+-ros2 service call /camera/get_color_gain astra_camera_msgs/srv/GetInt32 '{}' # OpenNI camera
+-ros2 service call /camera/get_ir_gain astra_camera_msgs/srv/GetInt32 '{}' # OpenNI camera
+-ros2 service call /camera/get_uvc_gain astra_camera_msgs/srv/GetInt32 "{}" # UVC camera
+- # Setting the gain
+-ros2 service call /camera/set_color_gain astra_camera_msgs/srv/SetInt32 "{data: 200}"
+-ros2 service call /camera/set_ir_gain astra_camera_msgs/srv/SetInt32 "{data: 200}"
+-ros2 service call /camera/set_uvc_gain astra_camera_msgs/srv/SetInt32 "{data: 200}"
+-```
+-
+-● Set mirror mode
+-
+-```bash
+-ros2 service call /camera/set_color_mirror std_srvs/srv/SetBool '{data: true}'
+-ros2 service call /camera/set_ir_mirror std_srvs/srv/SetBool '{data: true}'
+-ros2 service call /camera/set_depth_mirror std_srvs/srv/SetBool '{data: true}'
+-ros2 service call /camera/set_uvc_color_mirror std_srvs/srv/SetBool '{data: true}'
+-```
+-
+-● Set/get (auto) white balance
+-
+-```bash
+-ros2 service call /camera/get_color_auto_white_balance astra_camera_msgs/srv/GetInt32 '{}' # Return 0 or 1
+-ros2 service call /camera/set_color_auto_white_balance std_srvs/srv/SetBool '{data: false}'
+-```
+-
+-● Turn on/off laser
+-
+-```bash
+-ros2 service call /camera/set_laser_enable std_srvs/srv/SetBool '{data: true}' # Turn on
+-ros2 service call /camera/set_laser_enable std_srvs/srv/SetBool '{data: false}' #Turn off
+-```
+-
+-● Turn on/off fan
+-
+-```bash
+- ros2 service call /camera/set_fan_mode std_srvs/srv/SetBool '{data: true}' #Turn on
+- ros2 service call /camera/set_fan_mode std_srvs/srv/SetBool '{data: false}' # Turn off
+-```
+-
+-● Turn LDP on/off
+-
+-```bash
+-ros2 service call /camera/set_ldp_enable std_srvs/srv/SetBool '{data: true}'
+-ros2 service call /camera/set_ldp_enable std_srvs/srv/SetBool '{data: false}'
+-```
+-
+-● Turn sensors on/off
+-
+-```bash
+-ros2 service call  /camera/toggle_ir std_srvs/srv/SetBool "{data: true}"
+-ros2 service call  /camera/toggle_color std_srvs/srv/SetBool "{data: true}"
+-ros2 service call  /camera/toggle_depth std_srvs/srv/SetBool "{data: true}"
+-ros2 service call /camera/toggle_uvc_camera std_srvs/srv/SetBool "{data : true}"
+-```
+-
+-### Multi-Camera
+-
+-● First, get the serial number of the camera, plug in the camera and run
++From the workspace root, run `./scripts/start_camera.sh`, or source Jazzy and
++the workspace then run:
+ 
+ ```bash
++ros2 launch astra_camera astra_pro_jazzy.launch.py
+ ros2 run astra_camera list_devices_node
+ ```
+ 
+-● Set the parameter device_num to the number of cameras
+-
+-● Go to the `ros2_astra_camera/launch/multi_xxx.launch`   and change the serial number. Currently, different cameras can
+-only be distinguished by the serial number,
+-
+-```xml
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="3d_sensor" default="astra"/>
+-    <!-- stereo_s_u3, astrapro, astra -->
+-    <arg name="camera1_prefix" default="01"/>
+-    <arg name="camera2_prefix" default="02"/>
+-    <arg name="camera1_serila_number" default="ADA611300CE"/>
+-    <arg name="camera2_serila_number" default="sn123456789"/>
+-    <arg name="device_num" default="2"/>
+-    <node name="camera" pkg="astra_camera" type="cleanup_shm_node" output="screen"/>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(arg 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera1_prefix)"/>
+-        <arg name="serial_number" value="$(var camera1_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-
+-    <include file="$(ind-pkg-share astra_camera)/launch/$(var 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera2_prefix)"/>
+-        <arg name="serial_number" value="$(var camera2_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-    <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_tf"
+-          args="0 0 0 0 0 0 camera01_link camera02_link"/>
+-</launch>
+-```
+-
+-* astra camera will use semaphore to do process synchronization,
+-if the camera start fails, the semaphore file may be left in the `/dev/shm`,
+-causing the next start to be stuck.
+-Before launch, please run
+-
+-```bash
+-ros2 run astra_camera cleanup_shm_node 
+-```
+-
+-to clean up `/dev/shm/`.
+-
+-* Launch
+-
+-```bash
+-ros2 launch astra_camera multi_astra.launch.xml
+-```
+-
+-## Use calibration camera parameter
+-
+-* Set camera info url, Go to `xxx.launch`
+-
+-```xml
+-<launch>
+-    <!--...-->
+-    <arg name="ir_info_url" default="file:///you_ir_camera_calib_path/depth_camera.yaml"/>
+-    <arg name="color_info_url" default="file:///you_depth_camera_calib_path/rgb_camera.yaml"/>
+-    <!--...-->
+-</launch>
+-```
+-
+-* Calibration file should be like
+-
+-> Be careful the camera name The color camera is rgb_camera, the depth/IR camera name is ir_camera
+-
+-```yaml
+-image_width: 640
+-image_height: 480
+-# The camera name is fixed. The color camera is rgb_camera, the depth/IR camera name is ir_camera
+-camera_name: rgb_camera
+-camera_matrix:
+-  rows: 3
+-  cols: 3
+-  data: [517.301, 0, 326.785, 0, 519.291, 244.563, 0, 0, 1]
+-distortion_model: plumb_bob
+-distortion_coefficients:
+-  rows: 1
+-  cols: 5
+-  data: [-0.41527, 0.31874, -0.00197, 0.00071, 0]
+-rectification_matrix:
+-  rows: 3
+-  cols: 3
+-  data: [0.999973, 0.00612598, -0.00406652, -0.00610201, 0.999964, 0.00588094, 0.0041024, -0.00585596, 0.999974 ]
+-projection_matrix:
+-  rows: 3
+-  cols: 4
+-  data: [517.301, 0, 326.785, -25.3167, 0, 519.291, 244.563, 0.282065, 0, 0, 1, 0.0777703]
+-
+-```
+-
+-## Launch parameters
+-
+-* `connection_delay`, The delay time for reopening the device in seconds. Some devices would take longer time to
+-  initialize, such as Astra mini, so reopening the device immediately would causes firmware crashes when hot plug.
+-
+-* `enable_point_cloud`, Whether to enable point cloud.
+-* `enable_colored_point_cloud`, Whether to enable RGB point cloud.
+-* `point_cloud_qos`, `[color|depth|ir]_qos`,`[color|depth|ir]_camera_info_qos`, ROS2 Message QoS,
+-  can be set to `SYSTEM_DEFAULT`, `DEFAULT`,`PARAMETER_EVENTS` ,`SERVICES_DEFAULT`, `PARAMETERS`, `SENSOR_DATA`,
+-  corresponds to `rmw_qos_profile_system_default`, `rmw_qos_profile_default`, `rmw_qos_profile_parameter_events`
+- `rmw_qos_profile_services_default`,`rmw_qos_profile_parameters`, `SENSOR_DATA`,Case-insensitive.
+-* `enable_d2c_viewer`, Publish D2C overlay image (For Test only).
+-* `device_num`,The number of devices, You need to fill in the number of devices when you need multiple cameras.
+-* `color_width`， `color_height`， `color_fps`， color stream resolution and frame rate.
+-* `ir_width`， `ir_height`， `ir_fps`，IR stream resolution and frame rate
+-* `depth_width`， `depth_height`， `depth_fps` depth stream resolution and frame rate
+-* `enable_color`， Whether to enable RGB camera, this parameter has no effect when the RGB camera is UVC protocol
+-* `enable_depth` , Whether to enable depth camera
+-* `enable_ir`, Whether to enable IR camera
+-* `depth_registration`, Enables hardware depth to color alignment, requires RGB point cloud to open
+-* `depth_scale`, Depth image zoom scale, e.g. set to 2 means aligning depth 320x240 to RGB 640x480
+-* `color_roi_x`， `color_roi_y`， `color_roi_width`， `color_roi_height`, Whether to crop RGB images, the default is -1,
+-  which is only used when the RGB resolution is greater than the depth resolution and needs to be aligned. For example,
+-  if you need to align the depth 640x400 to RGB 640x480, you need to set color_roi_x: 0, color_roi_y: 0,
+-  color_roi_width: 640, color_roi_height: 400. roi_height: 400, which will crop the top 400 pixels of the RGB with a
+-  corresponding depth ROI.
+-* `color_depth_synchronization`，Enable synchronization of RGB with depth
+-* `use_uvc_camera`，if the RGB camera is UVC protocol, setting as true, UVC is the protocol that currently includes
+-  dabai, dabai_dcw etc.
+-* `uvc_product_id`，pid of UVC camera
+-* `uvc_camera_format`，Image format for uvc camera
+-* `uvc_retry_count` sometimes the UVC protocol camera does not reconnect successfully when hot-plug, requiring many
+-  times to retry.
+-* `enable_publish_extrinsic` Enable publish camera extrinsic.
+-* `oni_log_level`, Log levels for OpenNI verbose/ info /warning/ error /none
+-* `oni_log_to_console`, Whether to output OpenNI logs to the console
+-* `oni_log_to_file`, Whether to output OpenNI logs to a file, by default it will save in Log folder under the path of
+-  the currently running program
+-
+-## DDS Tuning
+-
+-The default DDS settings (Galactic) may not be efficient for data transmission. Different DDS settings will have
+-different performance. Here we take CycloneDDS as an example. For detailed information, please refer
+-to[ROS DDS Tuning](https://docs.ros.org/en/humble/How-To-Guides/DDS-tuning.html)。
+-
+-● Edit cyclonedds configuration file
+-
+-```bash
+-sudo gedit /etc/cyclonedds/config.xml
+-```
+-
+-Add
+-
+-```xml
+-<?xml version="1.0" encoding="UTF-8"?>
+-<CycloneDDS xmlns="https://cdds.io/config" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+-            xsi:schemaLocation="https://cdds.io/confighttps://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd">
+-    <Domain id="any">
+-        <General>
+-            <NetworkInterfaceAddress>lo</NetworkInterfaceAddress>
+-            <AllowMulticast>false</AllowMulticast>
+-        </General>
+-        <Internal>
+-            <MinimumSocketReceiveBufferSize>16MB</MinimumSocketReceiveBufferSize>
+-        </Internal>
+-        <Discovery>
+-            <ParticipantIndex>auto</ParticipantIndex>
+-            <MaxAutoParticipantIndex>30</MaxAutoParticipantIndex>
+-            <Peers>
+-                <Peer address="localhost"/>
+-            </Peers>
+-        </Discovery>
+-    </Domain>
+-</CycloneDDS>
+-```
+-
+-● Set the environment variables, add to .zshrc or .bashrc
+-
+-```bash
+-export ROS_DOMAIN_ID=42 # Numbers from 0 to 232
+-export ROS_LOCALHOST_ONLY=1
+-export CYCLONEDDS_URI=file:///etc/cyclonedds/config.xml
+-```
+-
+-Tip：to understand why the maximum ROS_DOMAIN_ID is 232, please
+-visit [The ROS DOMAIN ID](https://docs.ros.org/en/humble/Concepts/About-Domain-ID.html)
+-● Increase UDP receive buffer size
+-Edit
+-
+-```bash
+-/etc/sysctl.d/10-cyclone-max.conf
+-```
+-
+-Add
+-
+-```bash
+-net.core.rmem_max=2147483647
+-net.core.rmem_default=2147483647
+-```
+-
+-## Frequently Asked Questions
+-
+-● No point cloud or image displayed on Rviz2
+-
+-* The default QoS for outgoing messages is sense_data, i.e. Relaiblity Policy = Best Effort, please check if the
+-  Relaiblity Policy is set to Best Effort on Rviz2, and also check if there is any problem with the QoS setting of the
+-  message via `ros2 topic info -v /xxx/topic`
+-
+-● No picture from multiple cameras
+-
+-* It is possible that the power supply is insufficient, do not connect all cameras to the same hub, and a powered hub is
+-  recommended
+-
+-* It is also possible that the resolution is too high, try turning it lower
+-* If the color camera is an UVC camera, the serial number of the UVC may not be set
+-
+-## License
+-
+-Copyright 2023 Orbbec Ltd.
+-
+-Licensed under the Apache License, Version 2.0 (the "License"); you may not use this project except in compliance with
+-the License. You may obtain a copy of the License at
+-
+-[http://www.apache.org/licenses/LICENSE-2.0](http://www.apache.org/licenses/LICENSE-2.0)
++The launch enables 640×480 RGB/depth and XYZ cloud. RGB topics are remapped to
++`/camera/rgb/image_raw` and `/camera/rgb/camera_info`; depth uses
++`/camera/depth/image_raw`, `/camera/depth/camera_info`, `/camera/depth/points`.
++RGB/depth registration and synchronization are disabled pending validation.
++See the [workspace README](../../README.md) for setup and hardware checks.
+ 
+-Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "
+-AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific
+-language governing permissions and limitations under the License.
++Kept: shared driver sources/headers, OpenNI2 SDK/runtime, UVC support, camera
++messages/services, device-list/recovery utilities, point-cloud RViz preset and
++USB rules for the recorded Astra Pro IDs 0403/0501. SDK platform directories
++remain intact because they are selected by CMake and are not camera-model presets.
+ 
+-**Other names and brands may be claimed as the property of others**
++Removed: all legacy XML launches (including the duplicate Astra Pro launch),
++other-model/multi-camera presets, multi-camera RViz configuration, unused helper
++scripts and empty directory markers. Only `astra_pro_jazzy.launch.py` remains
++in launch/. The system-installed USB rules are unchanged until the workspace
++USB-rule installer is run again.
+diff --git a/astra_camera/CMakeLists.txt b/astra_camera/CMakeLists.txt
+index 9ce43e8..5a5fb5a 100644
+--- a/astra_camera/CMakeLists.txt
++++ b/astra_camera/CMakeLists.txt
+@@ -7,7 +7,9 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fPIC -O3")
+ set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}  -fPIC -g")
+ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -O3")
+ set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fPIC -g")
+-set(CMAKE_BUILD_TYPE "Debug")
++if(NOT CMAKE_BUILD_TYPE)
++  set(CMAKE_BUILD_TYPE Release)
++endif()
+ if (CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+   add_compile_options(-Wall -Wextra -Wpedantic)
+ endif ()
+diff --git a/astra_camera/config/.gitkeep b/astra_camera/config/.gitkeep
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/astra_camera/include/astra_camera/constants.h b/astra_camera/include/astra_camera/constants.h
+index 00f0034..dd2e944 100644
+--- a/astra_camera/include/astra_camera/constants.h
++++ b/astra_camera/include/astra_camera/constants.h
+@@ -14,6 +14,7 @@
+ 
+ #include <string>
+ #include <cstdlib>
++#include <cstdint>
+ 
+ #define OB_ROS_MAJOR_VERSION 1
+ #define OB_ROS_MINOR_VERSION 1
+diff --git a/astra_camera/include/astra_camera/ob_camera_node.h b/astra_camera/include/astra_camera/ob_camera_node.h
+index a424d6d..0d106ee 100644
+--- a/astra_camera/include/astra_camera/ob_camera_node.h
++++ b/astra_camera/include/astra_camera/ob_camera_node.h
+@@ -16,7 +16,7 @@
+ 
+ 
+ #include <opencv2/opencv.hpp>
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ #include <sensor_msgs/msg/point_cloud2.hpp>
+ #include <sensor_msgs/point_cloud2_iterator.hpp>
+ #include <tf2_ros/static_transform_broadcaster.h>
+diff --git a/astra_camera/include/astra_camera/point_cloud_proc/point_cloud_xyz.h b/astra_camera/include/astra_camera/point_cloud_proc/point_cloud_xyz.h
+index 9ca9858..2be8b4e 100644
+--- a/astra_camera/include/astra_camera/point_cloud_proc/point_cloud_xyz.h
++++ b/astra_camera/include/astra_camera/point_cloud_proc/point_cloud_xyz.h
+@@ -34,7 +34,7 @@
+ #include <rclcpp/rclcpp.hpp>
+ #include <image_transport/image_transport.hpp>
+ #include <sensor_msgs/image_encodings.hpp>
+-#include <image_geometry/pinhole_camera_model.h>
++#include <image_geometry/pinhole_camera_model.hpp>
+ #include <sensor_msgs/point_cloud2_iterator.hpp>
+ #include <memory>
+ #include "depth_traits.h"
+diff --git a/astra_camera/include/astra_camera/point_cloud_proc/point_cloud_xyzrgb.h b/astra_camera/include/astra_camera/point_cloud_proc/point_cloud_xyzrgb.h
+index 911e67f..c7a9d91 100644
+--- a/astra_camera/include/astra_camera/point_cloud_proc/point_cloud_xyzrgb.h
++++ b/astra_camera/include/astra_camera/point_cloud_proc/point_cloud_xyzrgb.h
+@@ -41,9 +41,9 @@
+ #include <sensor_msgs/image_encodings.hpp>
+ #include <sensor_msgs/point_cloud2_iterator.hpp>
+ #include <sensor_msgs/msg/point_cloud2.hpp>
+-#include <image_geometry/pinhole_camera_model.h>
++#include <image_geometry/pinhole_camera_model.hpp>
+ 
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ #include <opencv4/opencv2/imgproc/imgproc.hpp>
+ #include <memory>
+ #include <limits>
+diff --git a/astra_camera/include/astra_camera/ros_param_backend.h b/astra_camera/include/astra_camera/ros_param_backend.h
+index 22bb6a0..8b10162 100644
+--- a/astra_camera/include/astra_camera/ros_param_backend.h
++++ b/astra_camera/include/astra_camera/ros_param_backend.h
+@@ -19,7 +19,7 @@ class ParametersBackend {
+   explicit ParametersBackend(rclcpp::Node* node);
+   ~ParametersBackend();
+   void addOnSetParametersCallback(
+-      rclcpp::node_interfaces::NodeParametersInterface::OnParametersSetCallbackType callback);
++      rclcpp::node_interfaces::OnSetParametersCallbackHandle::OnSetParametersCallbackType callback);
+ 
+  private:
+   rclcpp::Node* node_;
+diff --git a/astra_camera/include/astra_camera/uvc_camera_driver.h b/astra_camera/include/astra_camera/uvc_camera_driver.h
+index 859b7c9..f74518e 100644
+--- a/astra_camera/include/astra_camera/uvc_camera_driver.h
++++ b/astra_camera/include/astra_camera/uvc_camera_driver.h
+@@ -55,7 +55,7 @@ class UVCCameraDriver {
+ 
+   ~UVCCameraDriver();
+ 
+-  void setVideoMode();
++  bool setVideoMode();
+ 
+   void startStreaming();
+ 
+@@ -65,11 +65,11 @@ class UVCCameraDriver {
+ 
+   [[nodiscard]] int getResolutionY() const;
+ 
++  sensor_msgs::msg::CameraInfo getCameraInfo();
++
+  private:
+   void setupCameraControlService();
+ 
+-  sensor_msgs::msg::CameraInfo getCameraInfo();
+-
+   enum uvc_frame_format UVCFrameFormatString(const std::string& format);
+ 
+   static void frameCallbackWrapper(uvc_frame_t* frame, void* ptr);
+diff --git a/astra_camera/launch/.gitkeep b/astra_camera/launch/.gitkeep
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/astra_camera/launch/astra.launch.xml b/astra_camera/launch/astra.launch.xml
+deleted file mode 100644
+index d3b9c15..0000000
+--- a/astra_camera/launch/astra.launch.xml
++++ /dev/null
+@@ -1,92 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/astra_pro.launch.xml b/astra_camera/launch/astra_pro.launch.xml
+deleted file mode 100644
+index e2a046e..0000000
+--- a/astra_camera/launch/astra_pro.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0"/>
+-    <arg name="product_id" default="0"/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x0501"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/astra_pro_jazzy.launch.py b/astra_camera/launch/astra_pro_jazzy.launch.py
+new file mode 100644
+index 0000000..52e34de
+--- /dev/null
++++ b/astra_camera/launch/astra_pro_jazzy.launch.py
+@@ -0,0 +1,92 @@
++"""Stage 0: Astra Pro RGB, depth and XYZ cloud for ROS 2 Jazzy."""
++from launch import LaunchDescription
++from launch.actions import DeclareLaunchArgument
++from launch.substitutions import LaunchConfiguration
++from launch_ros.actions import Node
++from launch_ros.parameter_descriptions import ParameterValue
++
++
++def generate_launch_description():
++    parameters = {'camera_name': 'camera',
++     'depth_registration': False,
++     'serial_number': '',
++     'device_num': 1,
++     'vendor_id': 0,
++     'product_id': 0,
++     'enable_point_cloud': True,
++     'enable_colored_point_cloud': False,
++     'point_cloud_qos': 'default',
++     'connection_delay': 100,
++     'color_width': 640,
++     'color_height': 480,
++     'color_fps': 30,
++     'enable_color': True,
++     'flip_color': False,
++     'color_qos': 'default',
++     'color_camera_info_qos': 'default',
++     'depth_width': 640,
++     'depth_height': 480,
++     'depth_fps': 30,
++     'enable_depth': True,
++     'flip_depth': False,
++     'depth_qos': 'default',
++     'depth_camera_info_qos': 'default',
++     'ir_width': 640,
++     'ir_height': 480,
++     'ir_fps': 30,
++     'enable_ir': False,
++     'flip_ir': False,
++     'ir_qos': 'default',
++     'ir_camera_info_qos': 'default',
++     'publish_tf': True,
++     'tf_publish_rate': 10.0,
++     'ir_info_url': '',
++     'color_info_url': '',
++     'color_roi_x': -1,
++     'color_roi_y': -1,
++     'color_roi_width': -1,
++     'color_roi_height': -1,
++     'depth_roi_x': -1,
++     'depth_roi_y': -1,
++     'depth_roi_width': -1,
++     'depth_roi_height': -1,
++     'depth_scale': 1,
++     'color_depth_synchronization': False,
++     'use_uvc_camera': True,
++     'uvc_vendor_id': 11205,
++     'uvc_product_id': 1281,
++     'uvc_retry_count': 100,
++     'uvc_camera_format': 'mjpeg',
++     'uvc_flip': False,
++     'oni_log_level': 'warning',
++     'oni_log_to_console': False,
++     'oni_log_to_file': False,
++     'enable_d2c_viewer': False,
++     'enable_publish_extrinsic': False}
++    for name, value_type in (("serial_number", str), ("uvc_product_id", int),
++                             ("color_width", int), ("color_height", int),
++                             ("color_fps", int), ("uvc_camera_format", str), ("color_info_url", str),
++                             ("depth_registration", bool)):
++        parameters[name] = ParameterValue(LaunchConfiguration(name), value_type=value_type)
++    return LaunchDescription([
++        DeclareLaunchArgument("serial_number", default_value=""),
++        DeclareLaunchArgument("depth_registration", default_value="false",
++                              description="hardware depth->color alignment (use color 640x480)"),
++        DeclareLaunchArgument("color_width", default_value="640",
++                              description="UVC color width; 1280x720 MJPEG @30 verified 2026-10-22"),
++        DeclareLaunchArgument("color_height", default_value="480"),
++        DeclareLaunchArgument("color_fps", default_value="30",
++                              description="must match a camera mode: mjpeg 30|15, yuyv 1280x720 10|5"),
++        DeclareLaunchArgument("uvc_camera_format", default_value="mjpeg",
++                              description="mjpeg (30|15 fps) or yuyv (uncompressed, 1280x720 at 10|5 fps; not sharper)"),
++        DeclareLaunchArgument("color_info_url", default_value="",
++                              description="file:///abs/path.yaml from scripts/charuco_calib.py intrinsics; "
++                                          "must match color_width/height"),
++        DeclareLaunchArgument("uvc_product_id", default_value="1281",
++                              description="UVC RGB USB product ID (decimal); default 0x0501"),
++        Node(package="astra_camera", executable="astra_camera_node",
++             name="camera", namespace="camera", output="screen",
++             parameters=[parameters],
++             remappings=[("color/image_raw", "rgb/image_raw"),
++                         ("color/camera_info", "rgb/camera_info")]),
++    ])
+diff --git a/astra_camera/launch/astro_pro_plus.launch.xml b/astra_camera/launch/astro_pro_plus.launch.xml
+deleted file mode 100644
+index b2a58eb..0000000
+--- a/astra_camera/launch/astro_pro_plus.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_uri" default=""/>
+-    <arg name="color_info_uri" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x050f"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_uri" value="$(var ir_info_uri)"/>
+-            <param name="color_info_uri" value="$(var color_info_uri)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/dabai_dc1.launch.xml b/astra_camera/launch/dabai_dc1.launch.xml
+deleted file mode 100644
+index fa172d0..0000000
+--- a/astra_camera/launch/dabai_dc1.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="400"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x050e"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/dabai_dcw.launch.xml b/astra_camera/launch/dabai_dcw.launch.xml
+deleted file mode 100644
+index f611b91..0000000
+--- a/astra_camera/launch/dabai_dcw.launch.xml
++++ /dev/null
+@@ -1,121 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x0559"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/dabai_dw.launch.xml b/astra_camera/launch/dabai_dw.launch.xml
+deleted file mode 100644
+index 3e5b9f4..0000000
+--- a/astra_camera/launch/dabai_dw.launch.xml
++++ /dev/null
+@@ -1,64 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/dabai_pro.launch.xml b/astra_camera/launch/dabai_pro.launch.xml
+deleted file mode 100644
+index 20d2fdb..0000000
+--- a/astra_camera/launch/dabai_pro.launch.xml
++++ /dev/null
+@@ -1,67 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="400"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/dabai_u3.launch.xml b/astra_camera/launch/dabai_u3.launch.xml
+deleted file mode 100644
+index fa172d0..0000000
+--- a/astra_camera/launch/dabai_u3.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="400"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x050e"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/deeyea.launch.xml b/astra_camera/launch/deeyea.launch.xml
+deleted file mode 100644
+index 6ecfa29..0000000
+--- a/astra_camera/launch/deeyea.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="400"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x050b"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/embedded_s.launch.xml b/astra_camera/launch/embedded_s.launch.xml
+deleted file mode 100644
+index 99424b0..0000000
+--- a/astra_camera/launch/embedded_s.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="false"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x050b"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/embedded_u3.launch.xml b/astra_camera/launch/embedded_u3.launch.xml
+deleted file mode 100644
+index 99424b0..0000000
+--- a/astra_camera/launch/embedded_u3.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="false"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x050b"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/gemini.launch.xml b/astra_camera/launch/gemini.launch.xml
+deleted file mode 100644
+index b6f8e02..0000000
+--- a/astra_camera/launch/gemini.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="400"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="400"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x0511"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/gemini_e.launch.xml b/astra_camera/launch/gemini_e.launch.xml
+deleted file mode 100644
+index d0d03b4..0000000
+--- a/astra_camera/launch/gemini_e.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x055c"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/gemini_e_lite.launch.xml b/astra_camera/launch/gemini_e_lite.launch.xml
+deleted file mode 100644
+index 5a3ed07..0000000
+--- a/astra_camera/launch/gemini_e_lite.launch.xml
++++ /dev/null
+@@ -1,96 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="400"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/list_devices.launch.xml b/astra_camera/launch/list_devices.launch.xml
+deleted file mode 100644
+index a035605..0000000
+--- a/astra_camera/launch/list_devices.launch.xml
++++ /dev/null
+@@ -1,4 +0,0 @@
+-<launch>
+-    <node name="camera" pkg="astra_camera" exec="list_devices_node" output="screen">
+-    </node>
+-</launch>
+diff --git a/astra_camera/launch/multi_astra.launch.xml b/astra_camera/launch/multi_astra.launch.xml
+deleted file mode 100644
+index fb1a61a..0000000
+--- a/astra_camera/launch/multi_astra.launch.xml
++++ /dev/null
+@@ -1,26 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="3d_sensor" default="astra"/>
+-    <!-- stereo_s_u3, astrapro, astra -->
+-    <arg name="camera1_prefix" default="01"/>
+-    <arg name="camera2_prefix" default="02"/>
+-    <arg name="camera1_serila_number" default="ADA611300CE"/>
+-    <arg name="camera2_serila_number" default="sn123456789"/>
+-    <arg name="device_num" default="2"/>
+-    <node name="camera" pkg="astra_camera" type="cleanup_shm_node" output="screen"/>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(arg 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera1_prefix)"/>
+-        <arg name="serial_number" value="$(var camera1_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-
+-    <include file="$(ind-pkg-share astra_camera)/launch/$(var 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera2_prefix)"/>
+-        <arg name="serial_number" value="$(var camera2_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-    <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_tf"
+-          args="0 0 0 0 0 0 camera01_link camera02_link"/>
+-</launch>
+diff --git a/astra_camera/launch/multi_dabai_dcw.launch.xml b/astra_camera/launch/multi_dabai_dcw.launch.xml
+deleted file mode 100644
+index 77d586d..0000000
+--- a/astra_camera/launch/multi_dabai_dcw.launch.xml
++++ /dev/null
+@@ -1,40 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="3d_sensor" default="dabai_dcw"/>
+-    <!-- stereo_s_u3, astrapro, astra -->
+-    <arg name="camera1_prefix" default="01"/>
+-    <arg name="camera2_prefix" default="02"/>
+-    <arg name="camera3_prefix" default="03"/>
+-    <arg name="camera4_prefix" default="04"/>7
+-    <arg name="camera1_serila_number" default="CH2PB10004T"/>
+-    <arg name="camera2_serila_number" default="CH2PB10000W"/>
+-    <arg name="camera3_serila_number" default="CH15120003D"/>
+-    <arg name="camera4_serila_number" default="CH1K3200056"/>
+-    <arg name="device_num" default="4"/>
+-    <node name="camera" pkg="astra_camera" exec="cleanup_shm_node" output="screen"/>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(var 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera1_prefix)"/>
+-        <arg name="serial_number" value="$(var camera1_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-
+-    <include file="$(find-pkg-share astra_camera)/launch/$(var 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera2_prefix)"/>
+-        <arg name="serial_number" value="$(var camera2_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(var 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera3_prefix)"/>
+-        <arg name="serial_number" value="$(var camera3_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(var 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera4_prefix)"/>
+-        <arg name="serial_number" value="$(var camera4_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-    <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_tf"
+-          args="0 0 0 0 0 0 camera01_link camera02_link"/>
+-</launch>
+diff --git a/astra_camera/launch/multi_dabai_pro.launch.xml b/astra_camera/launch/multi_dabai_pro.launch.xml
+deleted file mode 100644
+index ce67abc..0000000
+--- a/astra_camera/launch/multi_dabai_pro.launch.xml
++++ /dev/null
+@@ -1,25 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="3d_sensor" default="dabai_pro"/>
+-    <!-- stereo_s_u3, astrapro, astra -->
+-    <arg name="camera1_prefix" default="01"/>
+-    <arg name="camera2_prefix" default="02"/>
+-    <arg name="camera1_serila_number" default="AY053930173"/>
+-    <arg name="camera2_serila_number" default="AY053930032"/>
+-    <arg name="device_num" default="2"/>
+-    <node name="camera" pkg="astra_camera" exec="cleanup_shm_node" output="screen"/>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(var 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera1_prefix)"/>
+-        <arg name="serial_number" value="$(var camera1_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(var 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(var camera_name)_$(var camera2_prefix)"/>
+-        <arg name="serial_number" value="$(var camera2_serila_number)"/>
+-        <arg name="device_num" value="$(var device_num)"/>
+-    </include>
+-    <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_tf"
+-          args="0 0 0 0 0 0 camera01_link camera02_link"/>
+-</launch>
+diff --git a/astra_camera/launch/multi_deeyea.launch.xml b/astra_camera/launch/multi_deeyea.launch.xml
+deleted file mode 100644
+index 16518d0..0000000
+--- a/astra_camera/launch/multi_deeyea.launch.xml
++++ /dev/null
+@@ -1,27 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="3d_sensor" default="deeyea"/>
+-    <!-- stereo_s_u3, astrapro, astra -->
+-    <arg name="camera1_prefix" default="01"/>
+-    <arg name="camera2_prefix" default="02"/>
+-    <arg name="camera1_serila_number" default="AY053930173"/>
+-    <arg name="camera2_serila_number" default="AY053930032"/>
+-    <arg name="device_num" default="2"/>
+-    <node name="camera" pkg="astra_camera" type="cleanup_shm_node" output="screen"/>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(arg 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(arg camera_name)_$(arg camera1_prefix)"/>
+-        <arg name="serial_number" value="$(arg camera1_serila_number)"/>
+-        <arg name="device_num" value="$(arg device_num)"/>
+-    </include>
+-
+-    <include file="$(find-pkg-share astra_camera)/launch/$(arg 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(arg camera_name)_$(arg camera2_prefix)"/>
+-        <arg name="serial_number" value="$(arg camera2_serila_number)"/>
+-        <arg name="device_num" value="$(arg device_num)"/>
+-    </include>
+-    <node pkg="tf2_ros" type="static_transform_publisher" name="camera_tf"
+-          args="0 0 0 0 0 0 camera01_link camera02_link"/>
+-
+-</launch>
+diff --git a/astra_camera/launch/multi_gemini.launch.xml b/astra_camera/launch/multi_gemini.launch.xml
+deleted file mode 100644
+index b734a52..0000000
+--- a/astra_camera/launch/multi_gemini.launch.xml
++++ /dev/null
+@@ -1,26 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="3d_sensor" default="gemini"/>
+-    <!-- stereo_s_u3, astrapro, astra -->
+-    <arg name="camera1_prefix" default="01"/>
+-    <arg name="camera2_prefix" default="02"/>
+-    <arg name="camera1_serila_number" default="AY053930173"/>
+-    <arg name="camera2_serila_number" default="AY053930032"/>
+-    <arg name="device_num" default="2"/>
+-    <node name="camera" pkg="astra_camera" type="cleanup_shm_node" output="screen"/>
+-    <include file="$(find-pkg-share astra_camera)/launch/$(arg 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(arg camera_name)_$(arg camera1_prefix)"/>
+-        <arg name="serial_number" value="$(arg camera1_serila_number)"/>
+-        <arg name="device_num" value="$(arg device_num)"/>
+-    </include>
+-
+-    <include file="$(find-pkg-share astra_camera)/launch/$(arg 3d_sensor).launch.xml">
+-        <arg name="camera_name" value="$(arg camera_name)_$(arg camera2_prefix)"/>
+-        <arg name="serial_number" value="$(arg camera2_serila_number)"/>
+-        <arg name="device_num" value="$(arg device_num)"/>
+-    </include>
+-    <node pkg="tf2_ros" exec="static_transform_publisher" name="camera_tf"
+-          args="0 0 0 0 0 0 camera01_link camera02_link"/>
+-</launch>
+diff --git a/astra_camera/launch/stereo_s.launch.xml b/astra_camera/launch/stereo_s.launch.xml
+deleted file mode 100644
+index 3d993c3..0000000
+--- a/astra_camera/launch/stereo_s.launch.xml
++++ /dev/null
+@@ -1,120 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="false"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x0508"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/launch/stereo_s_u3.launch.xml b/astra_camera/launch/stereo_s_u3.launch.xml
+deleted file mode 100644
+index 042d069..0000000
+--- a/astra_camera/launch/stereo_s_u3.launch.xml
++++ /dev/null
+@@ -1,122 +0,0 @@
+-<launch>
+-    <!-- unique camera name-->
+-    <arg name="camera_name" default="camera"/>
+-    <!-- Hardware depth registration -->
+-    <arg name="depth_registration" default="false"/>
+-    <arg name="serial_number" default=""/>
+-    <arg name="device_num" default="1"/>
+-    <arg name="vendor_id" default="0x2bc5"/>
+-    <arg name="product_id" default=""/>
+-    <arg name="enable_point_cloud" default="true"/>
+-    <arg name="enable_colored_point_cloud" default="false"/>
+-    <arg name="point_cloud_qos" default="default"/>
+-    <arg name="connection_delay" default="100"/>
+-    <arg name="color_width" default="640"/>
+-    <arg name="color_height" default="480"/>
+-    <arg name="color_fps" default="30"/>
+-    <arg name="enable_color" default="true"/>
+-    <arg name="flip_color" default="false"/>
+-    <arg name="color_qos" default="default"/>
+-    <arg name="color_camera_info_qos" default="default"/>
+-    <arg name="depth_width" default="640"/>
+-    <arg name="depth_height" default="480"/>
+-    <arg name="depth_fps" default="30"/>
+-    <arg name="enable_depth" default="true"/>
+-    <arg name="flip_depth" default="false"/>
+-    <arg name="depth_qos" default="default"/>
+-    <arg name="depth_camera_info_qos" default="default"/>
+-    <arg name="ir_width" default="640"/>
+-    <arg name="ir_height" default="480"/>
+-    <arg name="ir_fps" default="30"/>
+-    <arg name="enable_ir" default="true"/>
+-    <arg name="flip_ir" default="false"/>
+-    <arg name="ir_qos" default="default"/>
+-    <arg name="ir_camera_info_qos" default="default"/>
+-    <arg name="publish_tf" default="true"/>
+-    <arg name="tf_publish_rate" default="10.0"/>
+-    <arg name="ir_info_url" default=""/>
+-    <arg name="color_info_url" default=""/>
+-    <arg name="color_roi_x" default="-1"/>
+-    <arg name="color_roi_y" default="-1"/>
+-    <arg name="color_roi_width" default="-1"/>
+-    <arg name="color_roi_height" default="-1"/>
+-    <arg name="depth_roi_x" default="-1"/>
+-    <arg name="depth_roi_y" default="-1"/>
+-    <arg name="depth_roi_width" default="-1"/>
+-    <arg name="depth_roi_height" default="-1"/>
+-    <arg name="depth_scale" default="1"/>
+-    <arg name="color_depth_synchronization" default="false"/>
+-    <arg name="use_uvc_camera" default="true"/>
+-    <arg name="uvc_vendor_id" default="0x2bc5"/>
+-    <arg name="uvc_product_id" default="0x0511"/>
+-    <arg name="uvc_retry_count" default="100"/>
+-    <arg name="uvc_camera_format" default="mjpeg"/>
+-    <arg name="uvc_flip" default="false"/>
+-    <arg name="oni_log_level" default="verbose"/>
+-    <arg name="oni_log_to_console" default="false"/>
+-    <arg name="oni_log_to_file" default="false"/>
+-    <arg name="enable_d2c_viewer" default="false"/>
+-    <arg name="enable_publish_extrinsic" default="false"/>
+-    <group>
+-        <push-ros-namespace namespace="$(var camera_name)"/>
+-        <node name="camera" pkg="astra_camera" exec="astra_camera_node" output="screen">
+-            <param name="camera_name" value="$(var camera_name)"/>
+-            <param name="depth_registration" value="$(var depth_registration)"/>
+-            <param name="serial_number" value="$(var serial_number)"/>
+-            <param name="device_num" value="$(var device_num)"/>
+-            <param name="vendor_id" value="$(var vendor_id)"/>
+-            <param name="product_id" value="$(var product_id)"/>
+-            <param name="enable_point_cloud" value="$(var enable_point_cloud)"/>
+-            <param name="enable_colored_point_cloud" value="$(var enable_colored_point_cloud)"/>
+-            <param name="point_cloud_qos" value="$(var point_cloud_qos)"/>
+-            <param name="connection_delay" value="$(var connection_delay)"/>
+-            <param name="color_width" value="$(var color_width)"/>
+-            <param name="color_height" value="$(var color_height)"/>
+-            <param name="color_fps" value="$(var color_fps)"/>
+-            <param name="enable_color" value="$(var enable_color)"/>
+-            <param name="flip_color" value="$(var flip_color)"/>
+-            <param name="color_qos" value="$(var color_qos)"/>
+-            <param name="color_camera_info_qos" value="$(var color_camera_info_qos)"/>
+-            <param name="depth_width" value="$(var depth_width)"/>
+-            <param name="depth_height" value="$(var depth_height)"/>
+-            <param name="depth_fps" value="$(var depth_fps)"/>
+-            <param name="flip_depth" value="$(var flip_depth)"/>
+-            <param name="enable_depth" value="$(var enable_depth)"/>
+-            <param name="depth_qos" value="$(var depth_qos)"/>
+-            <param name="depth_camera_info_qos" value="$(var depth_camera_info_qos)"/>
+-            <param name="ir_width" value="$(var ir_width)"/>
+-            <param name="ir_height" value="$(var ir_height)"/>
+-            <param name="ir_fps" value="$(var ir_fps)"/>
+-            <param name="enable_ir" value="$(var enable_ir)"/>
+-            <param name="flip_ir" value="$(var flip_ir)"/>
+-            <param name="ir_qos" value="$(var ir_qos)"/>
+-            <param name="ir_camera_info_qos" value="$(var ir_camera_info_qos)"/>
+-            <param name="publish_tf" value="$(var publish_tf)"/>
+-            <param name="tf_publish_rate" value="$(var tf_publish_rate)"/>
+-            <param name="ir_info_url" value="$(var ir_info_url)"/>
+-            <param name="color_info_url" value="$(var color_info_url)"/>
+-            <param name="color_roi_x" value="$(var color_roi_x)"/>
+-            <param name="color_roi_y" value="$(var color_roi_y)"/>
+-            <param name="color_roi_width" value="$(var color_roi_width)"/>
+-            <param name="color_roi_height" value="$(var color_roi_height)"/>
+-            <param name="depth_roi_x" value="$(var depth_roi_x)"/>
+-            <param name="depth_roi_y" value="$(var depth_roi_y)"/>
+-            <param name="depth_roi_width" value="$(var depth_roi_width)"/>
+-            <param name="depth_roi_height" value="$(var depth_roi_height)"/>
+-            <param name="depth_scale" value="$(var depth_scale)"/>
+-            <param name="color_depth_synchronization" value="$(var color_depth_synchronization)"/>
+-            <param name="use_uvc_camera" value="$(var use_uvc_camera)"/>
+-            <param name="uvc_vendor_id" value="$(var uvc_vendor_id)"/>
+-            <param name="uvc_product_id" value="$(var uvc_product_id)"/>
+-            <param name="uvc_retry_count" value="$(var uvc_retry_count)"/>
+-            <param name="uvc_camera_format" value="$(var uvc_camera_format)"/>
+-            <param name="uvc_flip" value="$(var uvc_flip)"/>
+-            <param name="oni_log_level" value="$(var oni_log_level)"/>
+-            <param name="oni_log_to_console" value="$(var oni_log_to_console)"/>
+-            <param name="oni_log_to_file" value="$(var oni_log_to_file)"/>
+-            <param name="enable_d2c_viewer" value="$(var enable_d2c_viewer)"/>
+-            <param name="enable_publish_extrinsic" value="$(var enable_publish_extrinsic)"/>
+-            <remap from="/$(var camera_name)/depth/color/points" to="/$(var camera_name)/depth_registered/points"/>
+-        </node>
+-    </group>
+-</launch>
+diff --git a/astra_camera/rviz/.gitkeep b/astra_camera/rviz/.gitkeep
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/astra_camera/rviz/multi_camera.rviz b/astra_camera/rviz/multi_camera.rviz
+deleted file mode 100644
+index 04da7c7..0000000
+--- a/astra_camera/rviz/multi_camera.rviz
++++ /dev/null
+@@ -1,271 +0,0 @@
+-Panels:
+-  - Class: rviz_common/Displays
+-    Help Height: 78
+-    Name: Displays
+-    Property Tree Widget:
+-      Expanded:
+-        - /Global Options1
+-        - /Status1
+-        - /Image1
+-        - /Image1/Topic1
+-        - /Image2
+-        - /Image2/Topic1
+-        - /Image3
+-        - /Image3/Topic1
+-        - /Image4
+-        - /Image4/Topic1
+-        - /PointCloud21
+-        - /PointCloud21/Topic1
+-        - /PointCloud22
+-        - /PointCloud22/Topic1
+-      Splitter Ratio: 0.5
+-    Tree Height: 146
+-  - Class: rviz_common/Selection
+-    Name: Selection
+-  - Class: rviz_common/Tool Properties
+-    Expanded:
+-      - /2D Goal Pose1
+-      - /Publish Point1
+-    Name: Tool Properties
+-    Splitter Ratio: 0.5886790156364441
+-  - Class: rviz_common/Views
+-    Expanded:
+-      - /Current View1
+-    Name: Views
+-    Splitter Ratio: 0.5
+-  - Class: rviz_common/Time
+-    Experimental: false
+-    Name: Time
+-    SyncMode: 0
+-    SyncSource: PointCloud2
+-Visualization Manager:
+-  Class: ""
+-  Displays:
+-    - Alpha: 0.5
+-      Cell Size: 1
+-      Class: rviz_default_plugins/Grid
+-      Color: 160; 160; 164
+-      Enabled: true
+-      Line Style:
+-        Line Width: 0.029999999329447746
+-        Value: Lines
+-      Name: Grid
+-      Normal Cell Count: 0
+-      Offset:
+-        X: 0
+-        Y: 0
+-        Z: 0
+-      Plane: XY
+-      Plane Cell Count: 10
+-      Reference Frame: <Fixed Frame>
+-      Value: true
+-    - Class: rviz_default_plugins/Image
+-      Enabled: true
+-      Max Value: 1
+-      Median window: 5
+-      Min Value: 0
+-      Name: Image
+-      Normalize Range: true
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        History Policy: Keep Last
+-        Reliability Policy: Best Effort
+-        Value: /camera1/color/image_raw
+-      Value: true
+-    - Class: rviz_default_plugins/Image
+-      Enabled: true
+-      Max Value: 1
+-      Median window: 5
+-      Min Value: 0
+-      Name: Image
+-      Normalize Range: true
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        History Policy: Keep Last
+-        Reliability Policy: Best Effort
+-        Value: /camera2/color/image_raw
+-      Value: true
+-    - Class: rviz_default_plugins/Image
+-      Enabled: true
+-      Max Value: 1
+-      Median window: 5
+-      Min Value: 0
+-      Name: Image
+-      Normalize Range: true
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        History Policy: Keep Last
+-        Reliability Policy: Best Effort
+-        Value: /camera1/depth/image_raw
+-      Value: true
+-    - Class: rviz_default_plugins/Image
+-      Enabled: true
+-      Max Value: 1
+-      Median window: 5
+-      Min Value: 0
+-      Name: Image
+-      Normalize Range: true
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        History Policy: Keep Last
+-        Reliability Policy: Best Effort
+-        Value: /camera2/depth/image_raw
+-      Value: true
+-    - Alpha: 1
+-      Autocompute Intensity Bounds: true
+-      Autocompute Value Bounds:
+-        Max Value: 10
+-        Min Value: -10
+-        Value: true
+-      Axis: Z
+-      Channel Name: intensity
+-      Class: rviz_default_plugins/PointCloud2
+-      Color: 255; 255; 255
+-      Color Transformer: Intensity
+-      Decay Time: 0
+-      Enabled: true
+-      Invert Rainbow: false
+-      Max Color: 255; 255; 255
+-      Max Intensity: 4096
+-      Min Color: 0; 0; 0
+-      Min Intensity: 0
+-      Name: PointCloud2
+-      Position Transformer: XYZ
+-      Selectable: true
+-      Size (Pixels): 3
+-      Size (m): 0.009999999776482582
+-      Style: Flat Squares
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        Filter size: 10
+-        History Policy: Keep Last
+-        Reliability Policy: Best Effort
+-        Value: /camera1/depth/points
+-      Use Fixed Frame: true
+-      Use rainbow: true
+-      Value: true
+-    - Alpha: 1
+-      Autocompute Intensity Bounds: true
+-      Autocompute Value Bounds:
+-        Max Value: 10
+-        Min Value: -10
+-        Value: true
+-      Axis: Z
+-      Channel Name: intensity
+-      Class: rviz_default_plugins/PointCloud2
+-      Color: 255; 255; 255
+-      Color Transformer: Intensity
+-      Decay Time: 0
+-      Enabled: true
+-      Invert Rainbow: false
+-      Max Color: 255; 255; 255
+-      Max Intensity: 4096
+-      Min Color: 0; 0; 0
+-      Min Intensity: 0
+-      Name: PointCloud2
+-      Position Transformer: XYZ
+-      Selectable: true
+-      Size (Pixels): 3
+-      Size (m): 0.009999999776482582
+-      Style: Flat Squares
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        Filter size: 10
+-        History Policy: Keep Last
+-        Reliability Policy: Best Effort
+-        Value: /camera2/depth/points
+-      Use Fixed Frame: true
+-      Use rainbow: true
+-      Value: true
+-  Enabled: true
+-  Global Options:
+-    Background Color: 48; 48; 48
+-    Fixed Frame: camera1_link
+-    Frame Rate: 30
+-  Name: root
+-  Tools:
+-    - Class: rviz_default_plugins/Interact
+-      Hide Inactive Objects: true
+-    - Class: rviz_default_plugins/MoveCamera
+-    - Class: rviz_default_plugins/Select
+-    - Class: rviz_default_plugins/FocusCamera
+-    - Class: rviz_default_plugins/Measure
+-      Line color: 128; 128; 0
+-    - Class: rviz_default_plugins/SetInitialPose
+-      Covariance x: 0.25
+-      Covariance y: 0.25
+-      Covariance yaw: 0.06853891909122467
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        History Policy: Keep Last
+-        Reliability Policy: Reliable
+-        Value: /initialpose
+-    - Class: rviz_default_plugins/SetGoal
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        History Policy: Keep Last
+-        Reliability Policy: Reliable
+-        Value: /goal_pose
+-    - Class: rviz_default_plugins/PublishPoint
+-      Single click: true
+-      Topic:
+-        Depth: 5
+-        Durability Policy: Volatile
+-        History Policy: Keep Last
+-        Reliability Policy: Reliable
+-        Value: /clicked_point
+-  Transformation:
+-    Current:
+-      Class: rviz_default_plugins/TF
+-  Value: true
+-  Views:
+-    Current:
+-      Class: rviz_default_plugins/Orbit
+-      Distance: 10
+-      Enable Stereo Rendering:
+-        Stereo Eye Separation: 0.05999999865889549
+-        Stereo Focal Distance: 1
+-        Swap Stereo Eyes: false
+-        Value: false
+-      Focal Point:
+-        X: 0
+-        Y: 0
+-        Z: 0
+-      Focal Shape Fixed Size: true
+-      Focal Shape Size: 0.05000000074505806
+-      Invert Z Axis: false
+-      Name: Current View
+-      Near Clip Distance: 0.009999999776482582
+-      Pitch: 0.785398006439209
+-      Target Frame: <Fixed Frame>
+-      Value: Orbit (rviz)
+-      Yaw: 0.785398006439209
+-    Saved: ~
+-Window Geometry:
+-  Displays:
+-    collapsed: false
+-  Height: 1016
+-  Hide Left Dock: false
+-  Hide Right Dock: false
+-  Image:
+-    collapsed: false
+-  QMainWindow State: 000000ff00000000fd00000004000000000000020a0000035afc020000000cfb0000001200530065006c0065006300740069006f006e00000001e10000009b0000005c00fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007302000001ed000001df00000185000000a3fb000000120056006900650077007300200054006f006f02000001df000002110000018500000122fb000000200054006f006f006c002000500072006f0070006500720074006900650073003203000002880000011d000002210000017afb000000100044006900730070006c006100790073010000003d0000011d000000c900fffffffb0000002000730065006c0065006300740069006f006e00200062007500660066006500720200000138000000aa0000023a00000294fb00000014005700690064006500530074006500720065006f02000000e6000000d2000003ee0000030bfb0000000c004b0069006e0065006300740200000186000001060000030c00000261fb0000000a0049006d0061006700650100000160000000570000002800fffffffb0000000a0049006d00610067006501000001bd000000710000002800fffffffb0000000a0049006d0061006700650100000234000000970000002800fffffffb0000000a0049006d00610067006501000002d1000000c60000002800ffffff000000010000010f0000035afc0200000003fb0000001e0054006f006f006c002000500072006f00700065007200740069006500730100000041000000780000000000000000fb0000000a00560069006500770073010000003d0000035a000000a400fffffffb0000001200530065006c0065006300740069006f006e010000025a000000b200000000000000000000000200000490000000a9fc0100000001fb0000000a00560069006500770073030000004e00000080000002e10000019700000003000007380000003efc0100000002fb0000000800540069006d0065010000000000000738000002eb00fffffffb0000000800540069006d00650100000000000004500000000000000000000004130000035a00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+-  Selection:
+-    collapsed: false
+-  Time:
+-    collapsed: false
+-  Tool Properties:
+-    collapsed: false
+-  Views:
+-    collapsed: false
+-  Width: 1848
+-  X: 72
+-  Y: 27
+diff --git a/astra_camera/scripts/56-orbbec-usb.rules b/astra_camera/scripts/56-orbbec-usb.rules
+index 57fda8b..4423ef0 100644
+--- a/astra_camera/scripts/56-orbbec-usb.rules
++++ b/astra_camera/scripts/56-orbbec-usb.rules
+@@ -1,75 +1,3 @@
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0401", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra" 
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0402", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra_s"
++# Astra Pro: depth 2bc5:0403 and UVC RGB 2bc5:0501.
+ SUBSYSTEM=="usb", ATTR{idProduct}=="0403", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra_pro"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0404", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra_mini"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0407", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra_mini_s"
+ SUBSYSTEM=="usb", ATTR{idProduct}=="0501", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0502", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0504", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0505", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0508", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0509", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="050a", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="050b", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="050c", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="050d", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="050e", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="050f", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0510", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0511", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0512", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0513", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0514", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0515", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0516", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0517", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0518", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0519", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="051a", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="051b", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="051c", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="051d", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="051e", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="051f", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0520", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0559", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0532", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra+"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0604", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0605", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="super"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0606", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="luna"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0607", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="ado"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0608", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra d-u"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0609", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="p2"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="060a", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="alien"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="060b", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="deeyea"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="060c", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astrauvc"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="060d", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra pro plus"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="060e", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="060f", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0610", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0611", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0612", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0613", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0614", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0615", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0616", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0617", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0618", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0619", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="061a", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="061b", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="061c", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="061d", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="061e", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="061f", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0620", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astradepth"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0632", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra+"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0633", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="astra+ S"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0655", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="dabai pro"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0656", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="dabai mini"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0657", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="dabai dc1"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0557", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="dabai_dc1_rgb"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0658", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="dabai d1"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0659", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="dabai dcw"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="065a", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="dabai dw"
+-SUBSYSTEM=="usb", ATTR{idProduct}=="0559", ATTR{idVendor}=="2bc5", MODE:="0666", OWNER:="root", GROUP:="video", SYMLINK+="dabai dcw"
+diff --git a/astra_camera/scripts/depth_to_color.py b/astra_camera/scripts/depth_to_color.py
+deleted file mode 100644
+index 5974ee3..0000000
+--- a/astra_camera/scripts/depth_to_color.py
++++ /dev/null
+@@ -1,59 +0,0 @@
+-#!/usr/bin/env python3
+-
+-import message_filters
+-from sensor_msgs.msg import Image
+-import cv2
+-from cv_bridge import CvBridge
+-import numpy as np
+-import rclpy
+-from rclpy.node import Node
+-from rclpy.qos import qos_profile_sensor_data
+-
+-
+-class D2CTestNode(Node):
+-
+-    def __init__(self):
+-        super().__init__("D2CTestNode")
+-        self.rgb_sub = message_filters.Subscriber(
+-            self,
+-            Image,
+-            "/camera/color/image_raw",
+-            qos_profile=qos_profile_sensor_data)
+-        self.depth_sub = message_filters.Subscriber(
+-            self,
+-            Image,
+-            "/camera/depth/image_raw",
+-            qos_profile=qos_profile_sensor_data)
+-        self.ts = message_filters.ApproximateTimeSynchronizer(
+-            [self.rgb_sub, self.depth_sub], 10, 0.1, allow_headerless=True)
+-        self.ts.registerCallback(self.callback)
+-        self.d2c_pub = self.create_publisher(
+-            Image, "/camera/depth_to_color/image_raw", qos_profile_sensor_data)
+-
+-    def callback(self, rgb_msg: Image, depth_msg: Image):
+-        cv_bridge = CvBridge()
+-        if rgb_msg.width != depth_msg.width or rgb_msg.height != depth_msg.height:
+-            print("only support same size images")
+-            return
+-
+-        rgb_img = cv_bridge.imgmsg_to_cv2(rgb_msg, "rgb8")
+-        depth_img = cv_bridge.imgmsg_to_cv2(depth_msg, "16UC1")
+-        gray_depth = np.uint8(depth_img)
+-        gray_depth = cv2.cvtColor(gray_depth, cv2.COLOR_GRAY2BGR)
+-        d2c_image = np.zeros((rgb_img.shape[0], rgb_img.shape[1], 3),
+-                             dtype=np.uint8)
+-        cv2.bitwise_or(rgb_img, gray_depth, d2c_image)
+-        d2c_msg = cv_bridge.cv2_to_imgmsg(d2c_image, "rgb8")
+-        self.d2c_pub.publish(d2c_msg)
+-
+-
+-def main(args=None):
+-    rclpy.init(args=args)
+-    d2c_node = D2CTestNode()
+-    rclpy.spin(d2c_node)
+-    d2c_node.destroy_node()
+-    rclpy.shutdown()
+-
+-
+-if __name__ == '__main__':
+-    main()
+diff --git a/astra_camera/scripts/format_output_camera_params.py b/astra_camera/scripts/format_output_camera_params.py
+deleted file mode 100644
+index 33e8647..0000000
+--- a/astra_camera/scripts/format_output_camera_params.py
++++ /dev/null
+@@ -1,29 +0,0 @@
+-import rclpy
+-from astra_camera_msgs.srv import GetCameraParams
+-from rclpy.node import Node
+-
+-
+-class GetCameraParamsNode(Node):
+-
+-    def __init__(self):
+-        super().__init__("GetCameraParams")
+-        self.cli = self.create_client(
+-            GetCameraParams, "/camera/get_camera_params")
+-        self.req = GetCameraParams.Request()
+-
+-    def send_request(self):
+-        self.future = self.cli.call_async(self.req)
+-        rclpy.spin_until_future_complete(self, self.future)
+-        return self.future.result()
+-
+-
+-def main(args=None):
+-    rclpy.init(args=args)
+-
+-    test_cli = GetCameraParamsNode()
+-    response : GetCameraParams.Response = test_cli.send_request()
+-    print(response)
+-    
+-
+-if __name__ == '__main__':
+-    main()
+diff --git a/astra_camera/scripts/format_output_supported_video_modes.py b/astra_camera/scripts/format_output_supported_video_modes.py
+deleted file mode 100644
+index 8eb0975..0000000
+--- a/astra_camera/scripts/format_output_supported_video_modes.py
++++ /dev/null
+@@ -1,36 +0,0 @@
+-import rclpy
+-from astra_camera_msgs.srv import GetString
+-from rclpy.node import Node
+-import json
+-import sys
+-
+-
+-class GetSupportedVideoModes(Node):
+-
+-    def __init__(self):
+-        super().__init__("GetSupportedVideoModes")
+-        stream = sys.argv[1]
+-        self.cli = self.create_client(
+-            GetString, "/camera/get_" + stream + "_supported_video_modes")
+-        self.req = GetString.Request()
+-
+-    def send_request(self):
+-        self.future = self.cli.call_async(self.req)
+-        rclpy.spin_until_future_complete(self, self.future)
+-        return self.future.result()
+-
+-
+-def main(args=None):
+-    rclpy.init(args=args)
+-
+-    test_cli = GetSupportedVideoModes()
+-    response = test_cli.send_request()
+-    data = json.loads(response.data)
+-    for item in data:
+-        print("%s" % item)
+-    test_cli.destroy_node()
+-    rclpy.shutdown()
+-
+-
+-if __name__ == '__main__':
+-    main()
+diff --git a/astra_camera/scripts/install.sh b/astra_camera/scripts/install.sh
+deleted file mode 100644
+index d98401f..0000000
+--- a/astra_camera/scripts/install.sh
++++ /dev/null
+@@ -1,19 +0,0 @@
+-#!/bin/sh
+-
+-# Check if user is root/running with sudo
+-if [ `whoami` != root ]; then
+-    echo Please run this script with sudo
+-    exit
+-fi
+-
+-ORIG_PATH=`pwd`
+-cd `dirname $0`
+-SCRIPT_PATH=`pwd`
+-cd $ORIG_PATH
+-
+-if [ "`uname -s`" != "Darwin" ]; then
+-    # Install UDEV rules for USB device
+-    cp ${SCRIPT_PATH}/56-orbbec-usb.rules /etc/udev/rules.d/56-orbbec-usb.rules 
+-    echo "usb rules file install at /etc/udev/rules.d/56-orbbec-usb.rules" 
+-fi
+-echo "exit"
+\ No newline at end of file
+diff --git a/astra_camera/src/ob_camera_info.cpp b/astra_camera/src/ob_camera_info.cpp
+index 7e38d62..73d3dce 100644
+--- a/astra_camera/src/ob_camera_info.cpp
++++ b/astra_camera/src/ob_camera_info.cpp
+@@ -206,6 +206,14 @@ CameraInfo OBCameraNode::getDepthCameraInfo() {
+   // http://www.ros.org/wiki/kinect_calibration/technical
+   int width = width_[DEPTH];
+   int height = height_[DEPTH];
++  // Registered depth lies on the colour pixel grid; without factory params the code below gives K = NaN.
++  if (depth_registration_) {
++    auto info = use_uvc_camera_ && uvc_camera_driver_ ? uvc_camera_driver_->getCameraInfo()
++                                                      : getColorCameraInfo();
++    if (info.width == static_cast<uint32_t>(width) && info.height == static_cast<uint32_t>(height)) {
++      return info;
++    }
++  }
+   double f = getFocalLength(DEPTH, height);
+   double scaling = (double)width / 640;
+   auto camera_info = getIRCameraInfo(width, height, f);
+diff --git a/astra_camera/src/ob_camera_node.cpp b/astra_camera/src/ob_camera_node.cpp
+index bafc36e..e1a6185 100644
+--- a/astra_camera/src/ob_camera_node.cpp
++++ b/astra_camera/src/ob_camera_node.cpp
+@@ -12,7 +12,7 @@
+ 
+ #include "astra_camera/ob_camera_node.h"
+ #include "astra_camera/utils.h"
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ namespace astra_camera {
+ 
+ void OBCameraNode::init() {
+diff --git a/astra_camera/src/point_cloud_proc/point_cloud_xyz.cpp b/astra_camera/src/point_cloud_proc/point_cloud_xyz.cpp
+index 0c5a599..3376517 100644
+--- a/astra_camera/src/point_cloud_proc/point_cloud_xyz.cpp
++++ b/astra_camera/src/point_cloud_proc/point_cloud_xyz.cpp
+@@ -34,7 +34,7 @@
+ 
+ #include <image_transport/image_transport.hpp>
+ #include <sensor_msgs/image_encodings.hpp>
+-#include <image_geometry/pinhole_camera_model.h>
++#include <image_geometry/pinhole_camera_model.hpp>
+ #include "astra_camera/point_cloud_proc/point_cloud_xyz.h"
+ 
+ namespace astra_camera {
+diff --git a/astra_camera/src/point_cloud_proc/point_cloud_xyzrgb.cpp b/astra_camera/src/point_cloud_proc/point_cloud_xyzrgb.cpp
+index 7609fa4..28dc75a 100644
+--- a/astra_camera/src/point_cloud_proc/point_cloud_xyzrgb.cpp
++++ b/astra_camera/src/point_cloud_proc/point_cloud_xyzrgb.cpp
+@@ -39,8 +39,8 @@
+ #include <sensor_msgs/image_encodings.hpp>
+ #include <sensor_msgs/point_cloud2_iterator.hpp>
+ #include <sensor_msgs/msg/point_cloud2.hpp>
+-#include <image_geometry/pinhole_camera_model.h>
+-#include <cv_bridge/cv_bridge.h>
++#include <image_geometry/pinhole_camera_model.hpp>
++#include <cv_bridge/cv_bridge.hpp>
+ #include <opencv2/imgproc/imgproc.hpp>
+ 
+ #include <memory>
+diff --git a/astra_camera/src/ros_param_backend.cpp b/astra_camera/src/ros_param_backend.cpp
+index 6a18741..9d13fa8 100644
+--- a/astra_camera/src/ros_param_backend.cpp
++++ b/astra_camera/src/ros_param_backend.cpp
+@@ -24,7 +24,7 @@ ParametersBackend::~ParametersBackend() {
+ }
+ 
+ void ParametersBackend::addOnSetParametersCallback(
+-    rclcpp::node_interfaces::NodeParametersInterface::OnParametersSetCallbackType callback) {
++    rclcpp::node_interfaces::OnSetParametersCallbackHandle::OnSetParametersCallbackType callback) {
+   ros_callback_ = node_->add_on_set_parameters_callback(std::move(callback));
+ }
+ 
+diff --git a/astra_camera/src/uvc_camera_driver.cpp b/astra_camera/src/uvc_camera_driver.cpp
+index fa15e50..33a8149 100644
+--- a/astra_camera/src/uvc_camera_driver.cpp
++++ b/astra_camera/src/uvc_camera_driver.cpp
+@@ -12,7 +12,7 @@
+ 
+ #include <utility>
+ #include <opencv2/opencv.hpp>
+-#include <cv_bridge/cv_bridge.h>
++#include <cv_bridge/cv_bridge.hpp>
+ #include "astra_camera/uvc_camera_driver.h"
+ #include "astra_camera/utils.h"
+ 
+@@ -98,9 +98,10 @@ UVCCameraDriver::UVCCameraDriver(rclcpp::Node* node, std::shared_ptr<Parameters>
+ }
+ 
+ UVCCameraDriver::~UVCCameraDriver() {
+-  uvc_close(device_handle_);
++  // Both are null after a rejected video mode (setVideoMode).
++  if (device_handle_) uvc_close(device_handle_);
+   device_handle_ = nullptr;
+-  uvc_unref_device(device_);
++  if (device_) uvc_unref_device(device_);
+   device_ = nullptr;
+   uvc_exit(ctx_);
+   ctx_ = nullptr;
+@@ -168,7 +169,7 @@ sensor_msgs::msg::CameraInfo UVCCameraDriver::getCameraInfo() {
+   }
+ }
+ 
+-void UVCCameraDriver::setVideoMode() {
++bool UVCCameraDriver::setVideoMode() {
+   auto uvc_format = UVCFrameFormatString(config_.format);
+   int width = config_.width;
+   int height = config_.height;
+@@ -190,8 +191,9 @@ void UVCCameraDriver::setVideoMode() {
+     device_handle_ = nullptr;
+     uvc_unref_device(device_);
+     device_ = nullptr;
+-    return;
++    return false;
+   }
++  return true;
+ }
+ 
+ void UVCCameraDriver::startStreaming() {
+@@ -199,7 +201,8 @@ void UVCCameraDriver::startStreaming() {
+     RCLCPP_WARN_STREAM(logger_, "streaming is already started");
+     return;
+   }
+-  setVideoMode();
++  // Invalid mode closes the device; streaming on the null handle would segfault.
++  if (!setVideoMode()) return;
+   uvc_error_t stream_err =
+       uvc_start_streaming(device_handle_, &ctrl_, &UVCCameraDriver::frameCallbackWrapper, this, 0);
+   if (stream_err != UVC_SUCCESS) {
