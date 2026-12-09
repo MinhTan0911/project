@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import queue
+import termios
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -162,14 +163,14 @@ class App:
                 continue
             try:
                 job()
-            except (MksError, OSError) as e:
+            except (MksError, OSError, termios.error) as e:  # termios.error: USB unplugged mid-request (not an OSError)
                 self.log(f"ERROR {e}")
 
     def _poll(self):
         for c, addr in enumerate(self.addrs):
             try:
                 s = self.bus.read_status(addr)
-            except (MksError, OSError):
+            except (MksError, OSError, termios.error):
                 self.post(lambda c=c: self.status[c].set("NO REPLY"))
                 continue
             text = (f"{RUN_STATE.get(s['run'], s['run'])}  en={s['en']} prot={s['protected']}\n"
@@ -296,7 +297,7 @@ class App:
             for c, addr in enumerate(self.addrs):
                 try:
                     ok = self.bus.stop(addr)
-                except (MksError, OSError):
+                except (MksError, OSError, termios.error):
                     ok = False
                 self.log(f"STOP {AXES[c][0]}: {'confirmed' if ok else 'NOT CONFIRMED'}")
         threading.Thread(target=run, daemon=True).start()

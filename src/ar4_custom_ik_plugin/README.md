@@ -4,7 +4,8 @@ Analytic AR4 IK for MoveIt 2 (ROS 2 Jazzy), copied 2026-11-10 from the old proje
 (`/home/tan/project/ros2_pj/src/ar4_custom_ik_plugin`, already ported to Jazzy there).
 Solver class: `ar4_custom_ik_plugin/AR4KinematicsPlugin` (8 analytic branches, internal FK validation,
 optional finite-difference DLS fallback, limits from the MoveIt model). Configured in
-`annin_ar4_moveit_config/config/kinematics.yaml`.
+`annin_ar4_moveit_config/config/kinematics.yaml`. `joint_limit_lower`/`joint_limit_upper` (6 values each)
+only narrow the model limits; used for the pick wrist configuration J4 in [-90, 90] deg (2026-11-30).
 
 Model (standard DH fitted to the Annin URDF, base_link → ee_link, mm):
 `FK(q) = Rx(pi) * PROD dh(d_i, q_i + off_i, a_i, alpha_i) * Tz(tool_z)`,

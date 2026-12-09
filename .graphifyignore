@@ -1,0 +1,9 @@
+# graphify scope (user 2026-11-25): code + docs; skip bulky data/binaries
+data/
+docs/images/
+models/
+backups/
+*.png
+# AGENTS.md: sub-agents must not read project memory; vendor trees are off-limits
+PROJECT_MEMORY.md
+src/ar4_hardware/docs/vendor/

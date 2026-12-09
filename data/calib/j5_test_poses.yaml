@@ -1,0 +1,28 @@
+# J5 backlash test start poses (scripts/j5_backlash_test.py), plugin "Load joint states" format, rad.
+# 1 = poses_next #4 (gravity torque on J5 ~0: full play), 2 = poses_30 #24 (gravity +), 3 = poses_30 #25 (gravity -, other wrist family).
+joint_names:
+- joint_1
+- joint_2
+- joint_3
+- joint_4
+- joint_5
+- joint_6
+joint_values:
+- - 0.16504
+  - 0.40012
+  - -0.55305
+  - -0.07819
+  - -1.34874
+  - 0.01344
+- - 0.14239
+  - 0.35354
+  - -0.56811
+  - -0.12173
+  - -1.1775
+  - 1.93977
+- - 0.22066
+  - 0.08367
+  - 0.04454
+  - 2.44257
+  - 1.2171
+  - -0.48684

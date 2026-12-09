@@ -11,8 +11,7 @@ Pipeline: **obtain frame → cut ROI → pre-processing → detection → PPF (n
 | PPF | bbox → crop depth cloud → `preprocess()` (validate, ROI box, voxel, SOR) → PPF + ICP | not implemented; needs depth↔color alignment |
 
 `input_validator` and `preprocessor` are libraries only (cloud validation; ROI box → VoxelGrid → SOR, PCL),
-kept for the PPF stage. Their standalone nodes/launches were removed on 2026-10-22; the old version is in
-`backups/ar4_perception_2026-10-22.tar.gz`. Real-camera tuning from 2026-10-09: SOR stddev 2.0 (1.0 removed
+kept for the PPF stage. Their standalone nodes/launches were removed on 2026-10-22. Real-camera tuning from 2026-10-09: SOR stddev 2.0 (1.0 removed
 ~9 % of valid points), voxel 3 mm, VoxelGrid before SOR (SOR on a full frame took ~720 ms).
 
 ## Run

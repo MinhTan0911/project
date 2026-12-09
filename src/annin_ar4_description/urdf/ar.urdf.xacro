@@ -15,4 +15,92 @@
   >
     <origin xyz="0 0 0" rpy="0 0 0" />
   </xacro:ar_robot>
+
+  <!-- Wooden base board 800 x 600 x 17 mm (user measurement 2026-11-13). Long side along the arm
+       (arm reaches -y, big electrical box at +y). Base footprint x +-75 mm (mesh, symmetric so it cancels in x); board top at z = 0.
+       right/left = robot's own right/left looking along the arm (-y): right = -x. -->
+  <xacro:property name="board_l" value="0.800" />
+  <xacro:property name="board_w" value="0.600" />
+  <xacro:property name="board_t" value="0.017" />
+  <xacro:property name="board_right" value="0.316" />  <!-- base side -> right board edge -->
+  <xacro:property name="board_left" value="0.134" />   <!-- base side -> left board edge -->
+  <xacro:property name="board_tail" value="0.053" />   <!-- big box rear sticks out PAST the rear board edge by this (photo 2026-11-13) -->
+  <xacro:property name="box_rear_y" value="0.357" />  <!-- big box rear in base_link. 2026-11-28: tape J1 axis -> near bin outer wall 175 mm (mk5 mesh 0.343 gave 189) -->
+  <link name="work_board">
+    <!-- shortcut: plain box, 4 rounded corners not modelled (radius unknown); box is a superset -->
+    <visual>
+      <geometry><box size="${board_w} ${board_l} ${board_t}" /></geometry>
+      <material name="wood"><color rgba="0.72 0.53 0.33 1" /></material>
+    </visual>
+    <collision>
+      <geometry><box size="${board_w} ${board_l} ${board_t}" /></geometry>
+    </collision>
+  </link>
+  <joint name="work_board_joint" type="fixed">
+    <parent link="world" />
+    <child link="work_board" />
+    <origin rpy="0 0 0" xyz="${(board_left - board_right) / 2} ${box_rear_y - board_tail - board_l / 2} ${-board_t / 2}" />
+  </joint>
+
+  <!-- Open bin 300 (x) x 300 (y) x 135 mm, walls/bottom 3 mm, standing directly on the board (user 2026-11-13).
+       Gaps to board edges: right 220, front (far end of the arm) 21, left 80 mm. -->
+  <xacro:property name="bin_w" value="0.300" />
+  <xacro:property name="bin_l" value="0.300" />
+  <xacro:property name="bin_h" value="0.135" />
+  <xacro:property name="bin_t" value="0.003" />
+  <xacro:property name="bin_right" value="0.220" />
+  <xacro:property name="bin_front" value="0.021" />
+  <xacro:property name="bin_cx" value="${-board_w / 2 + bin_right + bin_w / 2}" />  <!-- in board frame -->
+  <xacro:macro name="bin_box" params="size xyz rpy:='0 0 0'">
+    <visual>
+      <origin xyz="${xyz}" rpy="${rpy}" />
+      <geometry><box size="${size}" /></geometry>
+      <material name="bin_grey"><color rgba="0.8 0.82 0.85 1" /></material>
+    </visual>
+    <collision>
+      <origin xyz="${xyz}" rpy="${rpy}" />
+      <geometry><box size="${size}" /></geometry>
+    </collision>
+  </xacro:macro>
+  <link name="bin">
+    <xacro:bin_box size="${bin_w} ${bin_l} ${bin_t}" xyz="0 0 ${bin_t / 2}" />
+    <xacro:bin_box size="${bin_t} ${bin_l} ${bin_h}" xyz="${(bin_w - bin_t) / 2} 0 ${bin_h / 2}" />
+    <xacro:bin_box size="${bin_t} ${bin_l} ${bin_h}" xyz="${-(bin_w - bin_t) / 2} 0 ${bin_h / 2}" />
+    <xacro:bin_box size="${bin_w} ${bin_t} ${bin_h}" xyz="0 ${(bin_l - bin_t) / 2} ${bin_h / 2}" />
+    <xacro:bin_box size="${bin_w} ${bin_t} ${bin_h}" xyz="0 ${-(bin_l - bin_t) / 2} ${bin_h / 2}" />
+  </link>
+  <joint name="bin_joint" type="fixed">
+    <parent link="work_board" />
+    <child link="bin" />
+    <!-- bin origin = centre of its bottom face, on the board top -->
+    <origin xyz="${bin_cx} ${-board_l / 2 + bin_front + bin_l / 2} ${board_t / 2}" />
+  </joint>
+
+  <!-- Camera frame: one upright 20x20 aluminium post, 1 m, standing on the board left of the bin
+       (user 2026-11-13: left bin wall -> post 34 mm, front board edge -> post 158 mm, face to face).
+       2026-11-30 (user): right post and crossbar removed; camera moved onto the left post. -->
+  <xacro:property name="post_a" value="0.020" />
+  <xacro:property name="post_h" value="1.000" />
+  <xacro:property name="post_l_gap" value="0.034" />  <!-- left bin wall -> left post -->
+  <xacro:property name="post_l_front" value="0.158" />
+  <xacro:property name="post_lx" value="${bin_cx + bin_w / 2 + post_l_gap + post_a / 2}" />
+  <xacro:property name="post_ly" value="${-board_l / 2 + post_l_front + post_a / 2}" />
+  <!-- Astra Pro on the bin side (-x) of the post, centre ~930 mm above the board, looking down and
+       tilted ~20 deg towards the workspace (-x) (user 2026-11-30). Body 165x40x30 mm = Orbbec nominal.
+       shortcut: long side assumed along y, bracket not modelled; measure if the box matters for planning. -->
+  <xacro:property name="cam_z" value="0.930" />
+  <xacro:property name="cam_tilt" value="${radians(20)}" />
+  <xacro:property name="cam_size_x" value="0.165" />
+  <xacro:property name="cam_size_y" value="0.040" />
+  <xacro:property name="cam_size_z" value="0.030" />
+  <link name="cam_frame">
+    <xacro:bin_box size="${post_a} ${post_a} ${post_h}" xyz="${post_lx} ${post_ly} ${post_h / 2}" />
+    <xacro:bin_box size="${cam_size_y} ${cam_size_x} ${cam_size_z}" rpy="0 ${cam_tilt} 0"
+      xyz="${post_lx - post_a / 2 - cam_size_y / 2} ${post_ly} ${cam_z}" />
+  </link>
+  <joint name="cam_frame_joint" type="fixed">
+    <parent link="work_board" />
+    <child link="cam_frame" />
+    <origin xyz="0 0 ${board_t / 2}" />  <!-- board frame, lifted to the board top -->
+  </joint>
 </robot>

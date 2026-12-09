@@ -8,7 +8,9 @@
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <Eigen/Geometry>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <random>
@@ -151,4 +153,46 @@ TEST(UrdfConsistency, IkRoundTripOnUrdfPoses)
     }
   }
   EXPECT_GE(ok, 0.95 * n) << ok << "/" << n << " URDF poses solved";
+}
+
+TEST(UrdfConsistency, WristLimitFromKinematicsYamlLosesNoPose)
+{
+  // kinematics.yaml joint_limit_lower/upper narrow the URDF limits the same way the plugin does
+  // (J4 in [-90, 90]). Every pose of the full URDF range must still have a solution.
+  Fixture f;
+  const YAML::Node k = YAML::LoadFile(ament_index_cpp::get_package_share_directory("annin_ar4_moveit_config") +
+                                      "/config/kinematics.yaml")["ar_manipulator"];
+  SolverConfig narrow = f.cfg;
+  for (int i = 0; i < 6; ++i) {
+    narrow.joint_limits.lower[i] = std::max(f.lo[i], k["joint_limit_lower"][i].as<double>());
+    narrow.joint_limits.upper[i] = std::min(f.hi[i], k["joint_limit_upper"][i].as<double>());
+  }
+  ASSERT_LT(narrow.joint_limits.upper[3], f.hi[3]) << "J4 not narrowed by kinematics.yaml";
+  AR4CustomIKSolver full(f.cfg), wrist(narrow);
+  std::mt19937 rng(5);
+  int ok_full = 0, ok_wrist = 0, flipped = 0;
+  const int n = 500;
+  auto solved = [&](const AR4CustomIKSolver& s, const Eigen::Isometry3d& target, const JointArray& seed) {
+    for (const auto& sol : s.solveAll(target, seed)) {
+      if (!sol.valid) continue;
+      EXPECT_GE(sol.q[3], s.getConfig().joint_limits.lower[3] - 1e-9);
+      EXPECT_LE(sol.q[3], s.getConfig().joint_limits.upper[3] + 1e-9);
+      const auto b = f.urdfFk(sol.q);
+      if ((b.translation() - target.translation()).norm() < 1e-4 &&
+          Eigen::AngleAxisd(b.linear().transpose() * target.linear()).angle() < 1e-3)
+        return true;
+    }
+    return false;
+  };
+  for (int j = 0; j < n; ++j) {
+    JointArray q;
+    for (int i = 0; i < 6; ++i)
+      q[i] = std::uniform_real_distribution<double>(f.lo[i] + 0.05, f.hi[i] - 0.05)(rng);
+    const auto target = f.urdfFk(q);
+    flipped += std::abs(q[3]) > M_PI / 2;
+    ok_full += solved(full, target, q);
+    ok_wrist += solved(wrist, target, q);
+  }
+  EXPECT_GT(flipped, n / 4) << "the sample must include J4 beyond +-90";
+  EXPECT_GE(ok_wrist, ok_full) << ok_wrist << " vs " << ok_full << "/" << n;
 }

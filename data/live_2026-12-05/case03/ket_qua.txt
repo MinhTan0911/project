@@ -1,0 +1,6 @@
+[INFO] [1796404097.912274125] [ar4_pipeline]: 1 det, 0 poses: | sift 132 ms  sift_pose 25 ms  bin_cloud 61 ms  depth_pose 83 ms  pick 0 ms  total 302 ms  
+[INFO] [1796404099.562143567] [ar4_pipeline]: 1 det, 0 poses: | sift 125 ms  sift_pose 4 ms  bin_cloud 60 ms  depth_pose 9 ms  pick 0 ms  total 199 ms  
+[INFO] [1796404102.545946452] [ar4_pipeline]: 1 det, 1 poses: sift(0.92,2.6mm) | sift 95 ms  sift_pose 23 ms  bin_cloud 63 ms  depth_pose 12 ms  pick 0 ms  total 196 ms  
+  #1 PICK sift fit 0.92 tilt 1 h 101mm
+  #1 world xyz -80.5 -271.7 86.9 mm
+     rpy 90.5 -1.0 30.1 deg  q(xyzw) 0.687 0.178 0.188 0.678

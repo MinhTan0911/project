@@ -1,0 +1,6 @@
+ca 6 (Claude mô tả theo ảnh, user chưa xác nhận): 4 hộp
+- R: giữa-phải, chéo, nằm trên cùng (gác lên S và đầu Q), h 82 mm, PICK
+- Q: trên-trái, nằm phẳng trên đáy, nối đuôi R, đầu phải bị R đè → covered
+- S: dưới-giữa, nằm dưới R (thấy mặt xám) → không có pose
+- T: dưới-trái, dựng nghiêng ~47° → pose depth, bị loại do tilt
+Lần 2: SIFT 0 det, depth vẫn bắt R + T.

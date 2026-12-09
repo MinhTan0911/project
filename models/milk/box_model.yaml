@@ -1,4 +1,4 @@
-# Textured 3D model of the Vinamilk 180 ml box (2026-11-01). Build: python3 scripts/build_box_model.py
+# Textured 3D model of the Vinamilk 180 ml box (2026-11-01; build script removed 2026-12-09).
 # Size measured by the user with a ruler: 120 x 45 x 30 mm (templates agree: 669:245:187 px ~ 120:44:34).
 # Box frame (mm), origin at the box centre:
 #   x = length, end_a (top: expiry date + straw hole) at x = +60, end_b (bottom, QR) at x = -60

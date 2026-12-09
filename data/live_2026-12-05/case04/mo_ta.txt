@@ -1,0 +1,7 @@
+ca 4 (Claude mô tả theo ảnh, user chưa xác nhận): 4 hộp chồng lộn xộn
+- A: nằm phẳng phía trên-trái, nằm ngang; đầu phải bị đống giữa che
+- B: nằm chéo phía trên-phải, nằm trên tầng 2 (h 67 mm)
+- C: chéo phía dưới-trái, gác nghiêng ~24°, đầu trên gác lên giữa đống (h 77 mm), được chọn PICK
+- D: nằm phẳng chéo phía dưới-giữa trên đáy, đầu trên chui dưới B
+tam_hop_danh_so.png: chấm đỏ = tâm pose lần 0, chấm xanh = lần 2, số = # trong ket_qua.txt
+Lỗi thấy: D luôn ra 2 pose (#3, #4) cách nhau 24–28 mm dọc trục dài; A lần 0 cũng 2 pose (#5, #6) cách 23 mm

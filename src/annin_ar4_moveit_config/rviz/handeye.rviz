@@ -1,0 +1,103 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Name: Target Detection
+      Normalize Range: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /handeye_calibration/target_detection
+      Value: true
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Frame Timeout: 15
+      Frames:
+        All Enabled: false
+        base_link:
+          Value: true
+        ee_link:
+          Value: true
+        camera_color_optical_frame:
+          Value: true
+        handeye_target:
+          Value: true
+      Marker Scale: 0.3
+      Name: TF
+      Show Arrows: false
+      Show Axes: true
+      Show Names: true
+      Value: true
+    # AR4 board: charuco_calib.py (DICT_4X4_50 = first 50 of DICT_4X4_250, the only 4x4 the plugin offers),
+    # 7x5 squares of 36 mm (longest side 7 * 0.036), markers 27 mm. Eye-to-hand = sensor_mount_type 0.
+    - ArUco dictionary: DICT_4X4_250
+      Camera FOV Marker:
+        Marker Alpha: 0.30000001192092896
+        Marker Size: 1.5
+        Value: true
+      Class: moveit_rviz_plugin/HandEyeCalibration
+      Enabled: true
+      Move Group Namespace: ""
+      Name: HandEyeCalibration
+      Planning Scene Topic: /monitored_planning_scene
+      # Camera guess (display only) = data/calib/camera_world.yaml as base_link -> camera_color_optical_frame,
+      # rviz_visual_tools XYZ euler (Rx*Ry*Rz). Zeros put the camera, and so handeye_target, at the base origin.
+      Rx: -3.137
+      Ry: -0.343
+      Rz: -1.56
+      Tx: 0.13
+      Ty: -0.348
+      Tz: 0.923
+      Value: true
+      base: base_link
+      eef: ee_link
+      group: ar_manipulator
+      image_topic: /camera/rgb/image_raw
+      longest board side (m): 0.252
+      margin size (px): 2
+      marker border (bits): 1
+      marker size (px): 60
+      measured marker size (m): 0.027
+      object: handeye_target
+      sensor: camera_color_optical_frame
+      sensor_mount_type: 0
+      solver: OpenCV/Park1994
+      square size (px): 80
+      squares, X: 7
+      squares, Y: 5
+      target_type: HandEyeTarget/Charuco
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: base_link
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
+    - Class: rviz_default_plugins/MoveCamera
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.0
+      Focal Point:
+        X: 0.2
+        Y: -0.2
+        Z: 0.3
+      Name: Current View
+      Pitch: 0.5
+      Target Frame: <Fixed Frame>
+      Yaw: 2.4
+    Saved: ~
+Window Geometry:
+  Height: 1000
+  Width: 1500

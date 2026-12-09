@@ -1,5 +1,6 @@
-# Mock-only planning limits (30 deg/s, 15 deg/s^2, same as the old project), below the
-# synthetic MksSystem mock caps (1 rad/s, 4 rad/s^2). NOT validated on the MKS hardware.
+# Planning limits for mock and the MKS robot: 30 deg/s, 15 deg/s^2 (same as the old project).
+# No jerk limit: MoveIt 2.12 AddRuckigTrajectorySmoothing keeps the TOTG +-15 deg/s^2 steps and only
+# stretches failing segments (mock 2026-12-09: a 0.03 s end segment became 2.1 s, 331 deg/s^2 spline spikes).
 # You can confirm parameters are loaded despite warning, by:
 # ros2 param get /move_group robot_description_planning.joint_limits.joint_1.max_deceleration
 /**/move_group:

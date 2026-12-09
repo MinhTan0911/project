@@ -94,16 +94,12 @@ This confirms streaming, not geometric calibration or RGB/depth alignment accura
 The upstream driver emits a duplicate plugin-factory warning and USB thread priority
 warning; neither prevented the observed streams.
 
-## Project design documents
-
-The design bundle is located at [src/ar4-bin-picking-docs (2)](src/ar4-bin-picking-docs%20%282%29/README.md), not at workspace-root `docs/`.
-Start with the [repository map and first phase](src/ar4-bin-picking-docs%20%282%29/docs/repo-map.md) and [decision register](src/ar4-bin-picking-docs%20%282%29/docs/decisions.md).
-The setup verification above is a prior recorded result; the 2026-09-28 documentation audit did not rerun hardware streaming.
+The setup verification above is a prior recorded result. Operating notes (Vietnamese): [VAN_HANH.md](VAN_HANH.md).
 
 ## AR4 PC-planned MKS bridge
 
 The new [ar4_hardware package](src/ar4_hardware/README.md) provides the Jazzy
-position-control plugin, dynamic mock, USB bridge protocol and fault tests.
-[Teensy firmware build instructions](firmware/README.md) cover Arduino IDE Verify
-and compile-only scripts. Real MKS communication remains disabled until the exact
-firmware protocol and mechanical conversion are verified; no firmware was flashed.
+position-control plugin (mock and real MKS RS485 backends), dynamic mock, in-process
+supervision and fault tests. The Teensy runs only `tests/mks_passthrough` (byte
+passthrough with E-stop and host watchdog). The old Teensy bridge firmware and J1 bench
+(design A) were removed 2026-11-25; they remain in git history.

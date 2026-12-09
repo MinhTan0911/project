@@ -230,8 +230,12 @@ SolverConfig AR4KinematicsPlugin::readSolverConfig(const rclcpp::Node::SharedPtr
     const bool upper_ok = readArray6(upper_override, upper);
     if (lower_ok && upper_ok)
     {
-      config.joint_limits.lower = lower;
-      config.joint_limits.upper = upper;
+      // Overrides only narrow the limits set above (MoveIt model bounds), never widen them.
+      for (std::size_t i = 0; i < lower.size(); ++i)
+      {
+        config.joint_limits.lower[i] = std::max(config.joint_limits.lower[i], lower[i]);
+        config.joint_limits.upper[i] = std::min(config.joint_limits.upper[i], upper[i]);
+      }
       config.joint_limits.enabled = true;
     }
     else

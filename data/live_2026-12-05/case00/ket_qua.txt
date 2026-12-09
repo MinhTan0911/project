@@ -1,0 +1,10 @@
+[INFO] [1796403681.896012331] [ar4_pipeline]: 1 det, 3 poses: sift(0.95,2.1mm) depth(0.69,2.7mm) depth(0.64,2.5mm) | sift 162 ms  sift_pose 22 ms  bin_cloud 61 ms  depth_pose 152 ms  pick 0 ms  total 400 ms  
+  #1 PICK sift fit 0.95 tilt 19 h 81mm
+  #2 ok depth fit 0.69 tilt 2 h 67mm
+  #3 covered depth fit 0.64 tilt 4 h 35mm
+  #1 world xyz 38.4 -338.3 43.2 mm
+     rpy 34.6 70.4 -167.9 deg  q(xyzw) -0.573 0.184 0.794 0.088
+  #2 world xyz -73.7 -334.8 54.2 mm
+     rpy 90.4 1.5 -176.4 deg  q(xyzw) -0.032 0.709 0.705 -0.013
+  #3 world xyz -13.0 -281.8 20.9 mm
+     rpy 89.7 3.7 -109.5 deg  q(xyzw) -0.425 0.563 0.592 -0.390

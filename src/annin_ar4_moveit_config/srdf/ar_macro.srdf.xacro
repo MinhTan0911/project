@@ -30,6 +30,9 @@
       <joint name="${tf_prefix}joint_5" value="0" />
       <joint name="${tf_prefix}joint_6" value="0" />
     </group_state>
+    <disable_collisions link1="work_board" link2="bin" reason="Adjacent" /> <!-- bin stands on the board -->
+    <disable_collisions link1="work_board" link2="cam_frame" reason="Adjacent" /> <!-- posts stand on the board -->
+    <disable_collisions link1="bin" link2="cam_frame" reason="Never" />
     <disable_collisions link1="${tf_prefix}base_link" link2="${tf_prefix}link_1" reason="Adjacent" />
     <disable_collisions link1="${tf_prefix}link_1" link2="${tf_prefix}link_2" reason="Adjacent" />
     <disable_collisions link1="${tf_prefix}link_1" link2="${tf_prefix}link_3" reason="Never" />

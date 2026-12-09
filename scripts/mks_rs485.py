@@ -152,7 +152,8 @@ class Bus:
         return cls(serial.Serial(port, baud, timeout=0.01), log)
 
     def close(self):
-        self.ser.close()
+        with self.lock:  # GUI reconnect closes while the worker may be mid-read (fd -> None)
+            self.ser.close()
 
     def request(self, addr, code, data=b"", reply_len=1, timeout=0.15):
         """Send one frame, return reply data bytes. Broadcast (0) / no reply -> raise."""

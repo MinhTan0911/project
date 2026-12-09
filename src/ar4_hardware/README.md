@@ -40,8 +40,8 @@ The arm has **no brakes** (user, 2026-11-10): an axis that releases (F7?, power 
 Not yet verified on the robot: whether F7 holds or releases the shaft, switch wiring per joint, home angles/directions vs RViz,
 gravity on J2/J3 during homing, tuning of max_rpm/acc, tracking error under load. The legacy
 128-byte USB protocol / `Bridge` remain in-process (mock and mks); the old Teensy bridge
-firmware, J1 bench, `verification.md` and `physical_calibration.yaml` (design A) were archived
-2026-11-25 to `backups/design_a_teensy_bridge_2026-11-25.tar.gz`.
+firmware, J1 bench, `verification.md` and `physical_calibration.yaml` (design A) were removed
+2026-11-25; they remain in git history.
 
 ```bash
 cd /home/tan/f_project
@@ -82,8 +82,7 @@ cleanup/configure hardware and activate with a NEW trajectory. Reconfigure creat
 a new simulated device; this is NOT an E-stop reset procedure for physical hardware.
 No software here prevents gravity drop after power loss. Brake work is deferred.
 
-See [USB protocol](docs/usb_protocol.md) and
-[driver identification](docs/hardware_identification.md).
+See [USB protocol](docs/usb_protocol.md).
 
 ## Compatibility and migration
 

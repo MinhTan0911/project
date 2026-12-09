@@ -1,0 +1,45 @@
+[INFO] [1796404252.596565596] [ar4_pipeline]: 2 det, 6 poses: sift(0.82,2.2mm) sift(0.77,2.5mm) depth(0.68,2.5mm) depth(0.69,2.4mm) depth(0.59,2.4mm) depth(0.60,2.6mm) | sift 228 ms  sift_pose 64 ms  bin_cloud 64 ms  depth_pose 141 ms  pick 1 ms  total 499 ms  
+  #1 PICK sift fit 0.82 tilt 24 h 77mm
+  #2 ok sift fit 0.77 tilt 4 h 67mm
+  #3 covered depth fit 0.68 tilt 3 h 34mm
+  #4 covered depth fit 0.69 tilt 3 h 35mm
+  #5 covered depth fit 0.59 tilt 4 h 39mm
+  #6 covered depth fit 0.60 tilt 3 h 38mm
+  #1 world xyz -19.1 -347.1 41.4 mm
+     rpy -113.8 0.4 -143.6 deg  q(xyzw) -0.260 0.796 -0.518 0.173
+  #2 world xyz -75.8 -273.4 52.9 mm
+     rpy -90.5 -4.3 -45.0 deg  q(xyzw) -0.666 0.247 -0.294 0.640
+  #3 world xyz 9.3 -298.4 18.5 mm
+     rpy 87.8 1.6 -119.6 deg  q(xyzw) -0.357 0.594 0.628 -0.354
+  #4 world xyz -11.6 -286.5 20.0 mm
+     rpy 88.3 1.8 -120.7 deg  q(xyzw) -0.354 0.600 0.629 -0.346
+  #5 world xyz -74.2 -353.5 23.0 mm
+     rpy 93.1 2.1 -1.2 deg  q(xyzw) 0.726 0.005 -0.021 0.687
+  #6 world xyz -75.4 -376.5 21.8 mm
+     rpy 93.1 1.2 -1.5 deg  q(xyzw) 0.726 -0.002 -0.017 0.688
+[INFO] [1796404254.490877112] [ar4_pipeline]: 2 det, 4 poses: sift(0.81,2.2mm) sift(0.78,2.5mm) depth(0.66,2.6mm) depth(0.66,2.4mm) | sift 178 ms  sift_pose 73 ms  bin_cloud 63 ms  depth_pose 137 ms  pick 0 ms  total 453 ms  
+  #1 PICK sift fit 0.81 tilt 24 h 77mm
+  #2 ok sift fit 0.78 tilt 5 h 67mm
+  #3 covered depth fit 0.66 tilt 2 h 33mm
+  #4 covered depth fit 0.66 tilt 2 h 34mm
+  #1 world xyz -20.0 -346.7 41.7 mm
+     rpy -113.9 0.2 -143.8 deg  q(xyzw) -0.259 0.797 -0.518 0.170
+  #2 world xyz -74.5 -271.9 53.0 mm
+     rpy -90.4 -5.0 -45.5 deg  q(xyzw) -0.666 0.246 -0.301 0.637
+  #3 world xyz 11.0 -300.2 18.1 mm
+     rpy 87.7 0.7 -120.0 deg  q(xyzw) -0.350 0.598 0.627 -0.357
+  #4 world xyz -13.2 -286.3 19.9 mm
+     rpy 88.5 0.9 -119.5 deg  q(xyzw) -0.356 0.600 0.621 -0.356
+[INFO] [1796404256.282100549] [ar4_pipeline]: 2 det, 4 poses: sift(0.78,2.4mm) sift(0.82,2.2mm) depth(0.66,2.6mm) depth(0.67,2.5mm) | sift 164 ms  sift_pose 59 ms  bin_cloud 61 ms  depth_pose 74 ms  pick 0 ms  total 360 ms  
+  #1 PICK sift fit 0.82 tilt 24 h 77mm
+  #2 occluded sift fit 0.78 tilt 5 h 67mm
+  #3 covered depth fit 0.66 tilt 2 h 32mm
+  #4 covered depth fit 0.67 tilt 1 h 34mm
+  #1 world xyz -19.3 -347.0 41.3 mm
+     rpy -114.1 0.3 -143.3 deg  q(xyzw) -0.263 0.797 -0.515 0.173
+  #2 world xyz -74.7 -272.5 52.9 mm
+     rpy -90.5 -5.1 -45.7 deg  q(xyzw) -0.666 0.246 -0.302 0.636
+  #3 world xyz 11.0 -299.2 18.0 mm
+     rpy 88.3 0.5 -122.7 deg  q(xyzw) -0.336 0.610 0.631 -0.341
+  #4 world xyz -10.8 -285.2 20.0 mm
+     rpy 88.4 0.2 -122.3 deg  q(xyzw) -0.337 0.610 0.629 -0.345

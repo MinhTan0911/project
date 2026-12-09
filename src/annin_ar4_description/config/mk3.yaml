@@ -1,21 +1,22 @@
 # Upstream meshes/ar4_mk3 lacks the split Link_*_Aluminum/Motor/Col meshes; mk3 kinematics = mk5.
 mesh_dir: ar4_mk5
 # Limits calibrated to this robot's switches 2026-11-12 (Annin: J2 -42..90, J3 -89..52, J4 -180..180):
-# switch J2 -31, J3 +61, J4 -188 (ar4_hardware/config/mks_mk3.yaml, 2nd pass); limit = switch +-2 deg, the far
+# switch J2 -35.5, J3 +60.2, J4 -184 (ar4_hardware/config/mks_mk3.yaml, 3rd pass; J4 -188 then -4 deg 2026-11-30); limit = switch +-2 deg, the far
 # end = switch + Annin travel (J2 132, J3 141, J4 360 deg), clipped to Annin's value.
+# J5 switch -97.25 (2026-12-09): limit = switch, far end mirrored (+-97.25) so the J4 [-90, 90] wrist rule loses no pose.
 
 j1_limit_min: !degrees -170
-j2_limit_min: !degrees -29
-j3_limit_min: !degrees -80
-j4_limit_min: !degrees -186
-j5_limit_min: !degrees -105
+j2_limit_min: !degrees -33.5
+j3_limit_min: !degrees -80.8
+j4_limit_min: !degrees -182
+j5_limit_min: !degrees -97.25
 j6_limit_min: !degrees -180
 
 j1_limit_max: !degrees 170
 j2_limit_max: !degrees 90
-j3_limit_max: !degrees 59
-j4_limit_max: !degrees 172
-j5_limit_max: !degrees 105
+j3_limit_max: !degrees 58.2
+j4_limit_max: !degrees 176
+j5_limit_max: !degrees 97.25
 j6_limit_max: !degrees 180
 
 l6_length: 0.041

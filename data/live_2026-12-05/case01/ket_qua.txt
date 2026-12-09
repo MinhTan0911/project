@@ -1,0 +1,30 @@
+[INFO] [1796403933.642521061] [ar4_pipeline]: 2 det, 3 poses: sift(0.95,2.1mm) sift(0.94,2.0mm) depth(0.86,2.3mm) | sift 125 ms  sift_pose 64 ms  bin_cloud 65 ms  depth_pose 55 ms  pick 0 ms  total 310 ms  
+  #1 PICK sift fit 0.95 tilt 4 h 36mm
+  #2 ok sift fit 0.94 tilt 4 h 36mm
+  #3 ok depth fit 0.86 tilt 0 h 33mm
+  #1 world xyz -9.4 -346.8 20.5 mm
+     rpy -91.4 3.6 -90.8 deg  q(xyzw) -0.486 0.525 -0.481 0.506
+  #2 world xyz -6.9 -299.9 22.0 mm
+     rpy 90.7 -3.6 90.3 deg  q(xyzw) 0.517 0.488 0.514 0.479
+  #3 world xyz -8.7 -252.7 20.5 mm
+     rpy 89.7 0.1 -90.2 deg  q(xyzw) -0.498 0.499 0.502 -0.500
+[INFO] [1796403935.367730227] [ar4_pipeline]: 3 det, 3 poses: sift(0.95,2.1mm) sift(0.93,2.1mm) sift(0.91,2.2mm) | sift 129 ms  sift_pose 76 ms  bin_cloud 66 ms  depth_pose 19 ms  pick 0 ms  total 292 ms  
+  #1 PICK sift fit 0.95 tilt 4 h 36mm
+  #2 ok sift fit 0.93 tilt 4 h 36mm
+  #3 ok sift fit 0.91 tilt 1 h 34mm
+  #1 world xyz -8.9 -346.9 20.6 mm
+     rpy -91.5 3.6 -90.9 deg  q(xyzw) -0.487 0.526 -0.481 0.505
+  #2 world xyz -6.8 -299.0 22.0 mm
+     rpy 90.3 -3.8 89.8 deg  q(xyzw) 0.518 0.484 0.514 0.483
+  #3 world xyz -13.8 -251.3 20.7 mm
+     rpy -90.5 -1.0 -89.7 deg  q(xyzw) 0.508 -0.497 0.500 -0.495
+[INFO] [1796403937.104485253] [ar4_pipeline]: 3 det, 3 poses: sift(0.95,2.1mm) sift(0.94,2.1mm) sift(0.90,2.3mm) | sift 149 ms  sift_pose 86 ms  bin_cloud 69 ms  depth_pose 24 ms  pick 0 ms  total 329 ms  
+  #1 PICK sift fit 0.95 tilt 3 h 36mm
+  #2 ok sift fit 0.94 tilt 4 h 36mm
+  #3 ok sift fit 0.90 tilt 1 h 33mm
+  #1 world xyz -9.3 -346.9 20.5 mm
+     rpy -91.6 3.3 -90.9 deg  q(xyzw) -0.489 0.525 -0.482 0.503
+  #2 world xyz -6.9 -299.2 22.1 mm
+     rpy 90.5 -3.8 90.2 deg  q(xyzw) 0.518 0.486 0.515 0.480
+  #3 world xyz -12.4 -251.4 20.7 mm
+     rpy -90.3 -0.7 -89.8 deg  q(xyzw) 0.505 -0.498 0.501 -0.496

@@ -1,0 +1,5 @@
+ca 7 (Claude mô tả theo ảnh, user chưa xác nhận): 4 hộp
+- U: trên-giữa, nằm ngang phẳng trên đáy → SIFT, covered (2/3)
+- W: dưới-trái, dọc, gác nghiêng 26°, đỉnh 85 mm (cao nhất) → PICK 3/3
+- V: giữa-phải, chéo, nghiêng 12-21°, đỉnh 62-70 mm → SIFT thấy ("back 15", 15 inlier = ngưỡng) nhưng 0/3 pose live; offline depth có lúc ra pose nhưng bị loại "overhang"
+- X: dưới-phải, nằm nghiêng mặt long ngửa (h 48-51) dưới V → depth, covered (2/3); offline lại ra 2 pose trùng (lỗi ca 4)

@@ -1,0 +1,141 @@
+<title>AR4 Perception Flowchart</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: header + one full-width diagram box (scrolls sideways on phones) + a short legend and stage table. */
+:root {
+  --bg: #f5f7f8; --surface: #ffffff; --fg: #1a2027; --muted: #5a6571; --line: #d7dde2; --accent: #0b6e8a; --chip: #e7f0f3;
+  --f-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11161a; --surface: #192027; --fg: #e3e8ec; --muted: #98a3ae; --line: #2b333b; --accent: #4fb6d3; --chip: #1c2b32; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11161a; --surface: #192027; --fg: #e3e8ec; --muted: #98a3ae; --line: #2b333b; --accent: #4fb6d3; --chip: #1c2b32; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 56px; }
+main { max-width: 1200px; margin: 0 auto; display: grid; gap: 24px; }
+h1 { font-size: 1.7rem; margin: 0; text-wrap: balance; line-height: 1.25; }
+h2 { font-size: 1.15rem; margin: 0; }
+p { margin: 0; max-width: 75ch; }
+.eyebrow { font: 600 .75rem var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.meta { color: var(--muted); font-size: .9rem; }
+code { font-family: var(--f-mono); font-size: .85em; background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+.diagram pre { margin: 0; min-width: 760px; }
+section { display: grid; gap: 10px; min-width: 0; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.mono { font-family: var(--f-mono); white-space: nowrap; }
+</style>
+
+<main>
+  <header style="display:grid;gap:6px">
+    <div class="eyebrow">ar4_perception · pipeline_node</div>
+    <h1>Pipeline perception hiện tại</h1>
+    <p class="meta">Trạng thái 21/11/2026. Hộp sữa 45 × 30 × 120 mm, camera Astra Pro 640 × 480 có registration, ROI <code>[340, 215, 200, 200]</code>. Nét đứt = có trong code nhưng đang tắt.</p>
+  </header>
+
+  <div class="diagram">
+<pre class="mermaid">
+flowchart TB
+  subgraph IN["Đầu vào · ROS 2"]
+    direction LR
+    CAM["Astra Pro<br/>/camera/rgb/image_raw<br/>/camera/depth/image_raw<br/>/camera/rgb/camera_info"]
+    SYNC["ApproximateTime sync<br/>lệch ≤ 30 ms"]
+    CAM --> SYNC
+  end
+
+  TRIG{{"Service ~/detect<br/>(continuous: false)"}}
+  SYNC --> GATE{"Có yêu cầu<br/>detect?"}
+  TRIG --> GATE
+  GATE -- "không" --> DROP["Bỏ khung"]
+  GATE -- "có" --> MED["Gom 5 khung depth<br/>median từng pixel<br/>(bỏ pixel hợp lệ < nửa số khung)"]
+  MED --> CHK["Kiểm tra: K hữu hạn,<br/>depth cùng kích thước ảnh màu"]
+
+  subgraph S["Nhánh SIFT · ảnh màu"]
+    direction TB
+    ROI["Cắt ROI 200 × 200"] --> PRE["Xám + CLAHE (clip 2.0)<br/>phóng ×2"]
+    PRE --> KP["SIFT keypoint (~1300)"]
+    KP --> MATCH["Ghép 6 template mặt hộp<br/>ratio 0.75 → RANSAC 4 px"]
+    MATCH --> ACC{"inlier ≥ 15<br/>(end_a/b ≥ 10)?"}
+    ACC -- "có" --> DET["Detection 2D (quad)<br/>xóa keypoint, tìm tiếp<br/>tối đa 8 hộp"]
+    DET --> MATCH
+    ACC -- "không" --> SDONE["Hết vòng SIFT"]
+    DET --> CROP["Cắt depth theo quad<br/>cropScene"]
+    CROP --> INIT["Pose khởi tạo<br/>estimateInitPose"]
+    INIT -. "thất bại" .-> PPF1["PPF fallback<br/>(ppf_enable: false)"]
+  end
+
+  subgraph D["Nhánh depth · point cloud"]
+    direction TB
+    CLOUD["ROI → cloud mét<br/>voxel + lọc nhiễu SOR"] --> WALL["Bỏ điểm sát mép ROI<br/>(vách thùng, 8 px)"]
+    WALL --> FLOOR["RANSAC mặt sàn<br/>bỏ sàn, giữ dải chân hộp"]
+    FLOOR --> KNOWN["Bỏ điểm đã giải thích<br/>bởi pose SIFT"]
+    KNOWN --> NORM["Normal (bán kính 9 mm)"]
+    NORM --> CLU["Gom cụm Euclid<br/>(6 mm, ≥ 150 điểm)"]
+    CLU --> PLANE["Tách ≤ 3 mặt phẳng / cụm"]
+    PLANE --> FACE["Khớp kích thước mặt<br/>45 / 30 / 120 mm ± 8 mm<br/>→ ứng viên pose"]
+    FACE --> DEDUP["Sắp theo cỡ mặt, bỏ trùng<br/>(≤ 20 mm, ≤ 15°)"]
+    CLU -. "cụm chưa có pose" .-> PPF2["PPF giả thuyết<br/>(ppf_enable: false)"]
+  end
+
+  subgraph R["Tinh chỉnh · ICP"]
+    direction TB
+    ICP["ICP point-to-plane 2 tầng<br/>10 mm → 5 mm, 30 vòng"]
+    ICP --> GOOD{"fitness ≥ 0.5<br/>RMSE ≤ 3 mm<br/>trượt ≤ 30 mm / 15°?"}
+    GOOD -- "không" --> REJ["Loại ứng viên"]
+    GOOD -- "có" --> PULL["Kéo hướng yếu về face-fit<br/>pullWeakDirections"]
+    PULL --> MERGE["Gộp pose trùng vị trí<br/>(pose PPF không đè pose khác)"]
+  end
+
+  subgraph P["Chọn điểm hút"]
+    direction TB
+    PICK["selectPicks<br/>tâm mặt trên + pháp tuyến<br/>độ nghiêng, mép thùng, đường kính giác hút 20 mm"]
+    PICK --> BEST["Ứng viên điểm cao nhất<br/>(reject có lý do)"]
+  end
+
+  subgraph OUT["Đầu ra"]
+    direction LR
+    O1["~/pick_pose<br/>PoseStamped"]
+    O2["~/poses<br/>PoseArray"]
+    O3["~/debug_image<br/>khung 3D + PICK"]
+    O4["Trả lời ~/detect<br/>pick x y z, số pose, ms"]
+  end
+
+  CHK --> ROI
+  CHK --> CLOUD
+  SDONE --> CLOUD
+  INIT -- "có pose" --> ICP
+  PPF1 -.-> ICP
+  DEDUP --> ICP
+  PPF2 -.-> ICP
+  MERGE --> PICK
+  BEST --> O1
+  BEST --> O2
+  BEST --> O3
+  BEST --> O4
+
+  classDef off stroke-dasharray: 5 4,opacity:0.65;
+  class PPF1,PPF2 off;
+</pre>
+  </div>
+
+  <section>
+    <h2>Thời gian từng bước (live, 20/11)</h2>
+    <div class="tbl"><table>
+      <tr><th>Bước</th><th>Hàm / file</th><th>ms</th><th>Ghi chú</th></tr>
+      <tr><td>Gom 5 khung depth</td><td class="mono">medianDepth · pipeline_node.cpp</td><td class="mono">~170</td><td>camera 30 Hz</td></tr>
+      <tr><td>SIFT</td><td class="mono">SiftDetector::detect</td><td class="mono">343–407</td><td>bước chậm nhất; 3–4 hộp/khung</td></tr>
+      <tr><td>Pose từ SIFT</td><td class="mono">cropScene · estimateInitPose</td><td class="mono">27–39</td><td>live chưa ra pose nào</td></tr>
+      <tr><td>Point cloud thùng</td><td class="mono">depthToCloud · VoxelGrid · SOR</td><td class="mono">64–67</td><td></td></tr>
+      <tr><td>Pose từ depth + ICP</td><td class="mono">estimateDepthPoses · refinePose</td><td class="mono">172–202</td><td>7–11 ứng viên; mọi pose live đến từ nhánh này</td></tr>
+      <tr><td>Chọn điểm hút</td><td class="mono">selectPicks</td><td class="mono">&lt; 1</td><td></td></tr>
+      <tr><td><b>Tổng (không kể gom khung)</b></td><td class="mono">runPipeline</td><td class="mono"><b>401–729</b></td><td></td></tr>
+    </table></div>
+    <p class="meta">Mã nguồn: <code>src/ar4_perception/core/src/pipeline.cpp</code>, <code>depth_pose.cpp</code>, <code>icp_refine.cpp</code>, <code>pick_select.cpp</code>, <code>ros/src/pipeline_node.cpp</code>. Tham số: <code>config/pipeline.yaml</code>.</p>
+  </section>
+</main>

@@ -5,3 +5,10 @@ __pycache__/
 graphify-out/
 # own upstream git repo (orbbec/ros2_astra_camera) with local Jazzy changes; tracked there, not here
 src/ros2_astra_camera/
+# own upstream git repo (AndrejOrsula/moveit2_calibration, ros2_port) with local Jazzy header fixes; tracked there, not here
+src/moveit2_calibration/
+.cache/
+# full-project tarballs (backups/f_project_*.tar.gz) would put the repo inside itself
+backups/
+# LibreOffice lock files
+.~lock.*#

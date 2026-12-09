@@ -1,0 +1,202 @@
+<title>AR4 Vision Pipeline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~72ch), figures break out to a wider grid; tables scroll in their own box. */
+:root {
+  --bg: #f6f7f8; --surface: #ffffff; --fg: #1b2026; --muted: #5b6672; --line: #d9dee3;
+  --accent: #0b6e8a; --ok: #1f7a3a; --warn: #a86400; --bad: #b3261e; --chip: #e8f1f4;
+  --f-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161a; --surface: #1a2026; --fg: #e4e8ec; --muted: #9aa5b0; --line: #2c343c;
+  --accent: #4fb6d3; --ok: #5cc27a; --warn: #e0a24a; --bad: #ef7a72; --chip: #1d2c33; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161a; --surface: #1a2026; --fg: #e4e8ec; --muted: #9aa5b0; --line: #2c343c;
+  --accent: #4fb6d3; --ok: #5cc27a; --warn: #e0a24a; --bad: #ef7a72; --chip: #1d2c33; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px; }
+main { max-width: 980px; margin: 0 auto; display: grid; gap: 40px; }
+section { display: grid; gap: 14px; min-width: 0; }
+.prose { max-width: 72ch; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; margin: 0; }
+h1 { font-size: 1.9rem; }
+h2 { font-size: 1.3rem; padding-top: 12px; border-top: 1px solid var(--line); }
+h3 { font-size: 1.02rem; }
+p { margin: 0; }
+.eyebrow { font: 600 .75rem var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.meta { color: var(--muted); font-size: .9rem; }
+code, .mono { font-family: var(--f-mono); font-size: .86em; }
+code { background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 2px; }
+.stat b { font: 600 1.35rem var(--f-mono); font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: .85rem; }
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+figure img { width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); image-rendering: auto; background: var(--surface); }
+figcaption { font-size: .85rem; color: var(--muted); }
+figcaption b { color: var(--fg); }
+.wide { grid-column: 1 / -1; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 600; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+tr:last-child td { border-bottom: 0; }
+td.num { font-family: var(--f-mono); text-align: right; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 600; }
+.pill.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.pill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.pill.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.steps { counter-reset: s; display: grid; gap: 8px; padding: 0; list-style: none; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: 8px; align-items: baseline; }
+.steps li::before { content: counter(s); font: 600 .8rem var(--f-mono); color: var(--accent); border: 1px solid var(--accent); border-radius: 50%; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; }
+.mermaid { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; }
+</style>
+
+<main>
+  <header style="display:grid;gap:8px">
+    <div class="eyebrow">AR4 bin picking · perception</div>
+    <h1>Báo cáo quy trình vision: ảnh → nhận dạng → pose 3D → điểm hút</h1>
+    <p class="meta">Trạng thái 21/11/2026 · camera Orbbec Astra Pro, eye-to-hand · vật: hộp sữa 45 × 30 × 120 mm · số liệu đo live 20/11 và offline trên khung tĩnh</p>
+  </header>
+
+  <section>
+    <h2>Tóm tắt</h2>
+    <div class="summary">
+      <div class="stat"><b>4/4</b><span>hộp có pose 3D trên khung mẫu</span></div>
+      <div class="stat"><b>0,4–0,7 s</b><span>mỗi lần chạy pipeline</span></div>
+      <div class="stat"><b>10/10</b><span>lần gọi detect có điểm hút</span></div>
+      <div class="stat"><b>±4–5 mm</b><span>độ lặp điểm hút (mục tiêu ≤ 2 mm)</span></div>
+    </div>
+    <p class="prose">Pipeline chạy được đầu–cuối trên camera thật: tìm đủ 4 hộp và chọn điểm hút. Pose 3D hiện đến từ nhánh depth (khớp mặt hộp + ICP); SIFT nhận được 3–4 hộp ở ảnh 2D nhưng chưa tạo được pose 3D. Điểm yếu còn lại: số hộp tìm được dao động 2–4 giữa các khung trên cảnh đứng yên, và pose vẫn ở hệ camera vì chưa calib hand-eye.</p>
+  </section>
+
+  <section>
+    <h2>Thiết lập</h2>
+    <div class="tbl"><table>
+      <tr><th>Mục</th><th>Giá trị</th></tr>
+      <tr><td>Ảnh màu</td><td>640 × 480, UVC; intrinsics calib ChArUco (fx 591,98, cx 327,38, cy 247,31)</td></tr>
+      <tr><td>Depth</td><td>640 × 480 OpenNI, bật registration (depth nằm trên lưới ảnh màu)</td></tr>
+      <tr><td>Khoảng cách</td><td>đáy thùng ≈ 0,92 m, mặt hộp ≈ 0,87–0,90 m</td></tr>
+      <tr><td>ROI</td><td><code>[340, 215, 200, 200]</code> px, ước bằng mắt</td></tr>
+      <tr><td>Model</td><td>PLY hộp sữa 2286 điểm có normal</td></tr>
+      <tr><td>Phần mềm</td><td>ROS 2 Jazzy, gói <code>ar4_perception</code> (C++17, OpenCV, PCL)</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Quy trình</h2>
+    <pre class="mermaid">
+flowchart LR
+  A[Ảnh màu + depth<br/>đồng bộ ≤ 30 ms] --> B[Cắt ROI thùng]
+  B --> C[SIFT + homography<br/>6 mặt hộp]
+  B --> D[Depth → point cloud<br/>voxel + lọc nhiễu]
+  C -->|khung 2D| E[Pose khởi tạo từ SIFT]
+  D --> F[Bỏ sàn và vách<br/>gom cụm, tách mặt phẳng]
+  F --> G[Khớp kích thước mặt hộp<br/>sinh ứng viên]
+  E --> H[ICP point-to-plane<br/>kiểm fitness / RMSE / độ trượt]
+  G --> H
+  H --> I[Chọn điểm hút<br/>tâm mặt, pháp tuyến, độ nghiêng]
+  I --> J[~/detect trả pick_pose]
+    </pre>
+    <ol class="steps prose">
+      <li>Robot (hoặc người) gọi service <code>/ar4_pipeline/detect</code>. Node gom 5 khung depth, lấy median từng điểm ảnh để giảm nhiễu.</li>
+      <li>SIFT tìm các mặt in của hộp trong ROI, mỗi vòng xóa keypoint của hộp vừa tìm rồi tìm tiếp.</li>
+      <li>Nhánh depth tạo point cloud trong ROI, bỏ mặt sàn, gom cụm từng hộp và tách mặt phẳng; mặt nào khớp kích thước 45/30/120 mm thì thành ứng viên pose.</li>
+      <li>ICP khớp model lên point cloud. Ứng viên bị loại nếu độ khớp &lt; 0,5, RMSE &gt; 3 mm hoặc trượt quá 30 mm / 15°.</li>
+      <li>Chọn điểm hút trên mặt trên của hộp theo điểm số (độ phẳng, độ nghiêng, khoảng cách tới vách) và trả về pose hút.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Ảnh từng bước (khung mẫu tĩnh)</h2>
+    <div class="figs">
+      <figure class="wide"><img src="img/01_frame_roi.png" alt="Khung ảnh màu đầy đủ với ROI thùng"><figcaption><b>1. Khung gốc + ROI.</b> Chỉ xử lý vùng đáy thùng 200 × 200 px.</figcaption></figure>
+      <figure><img src="img/02_clahe.png" alt="Ảnh xám và ảnh sau CLAHE"><figcaption><b>2. Tiền xử lý.</b> Ảnh xám (trái) và sau CLAHE tăng tương phản cục bộ (phải).</figcaption></figure>
+      <figure><img src="img/03_keypoints.png" alt="Keypoint SIFT trong ROI"><figcaption><b>3. Keypoint SIFT.</b> 1344 điểm (phóng ×2 trước khi tìm).</figcaption></figure>
+      <figure class="wide"><img src="img/04a_inliers.png" alt="Ghép template mặt front với ảnh"><figcaption><b>4a. Ghép template.</b> Mặt front: 49 cặp qua ratio test, 20 inlier sau RANSAC, chấp nhận (ngưỡng 15).</figcaption></figure>
+      <figure><img src="img/04b_detections.png" alt="Kết quả SIFT 2D"><figcaption><b>4b. Kết quả SIFT 2D.</b> 3 hộp: front 20, front 24, long_b 22 inlier. Hộp thứ 4 dưới ngưỡng.</figcaption></figure>
+      <figure><img src="img/05_depth.png" alt="Bản đồ depth trong ROI"><figcaption><b>5. Depth trong ROI.</b> Đỏ = gần (mặt hộp ~0,87 m), xanh = xa (đáy ~0,95 m), xám = không có depth (74 % điểm hợp lệ).</figcaption></figure>
+      <figure><img src="img/06_pose.png" alt="Pose 3D chiếu lên ảnh và điểm hút"><figcaption><b>6. Pose 3D + điểm hút.</b> Khung 3D của 4 hộp chiếu lên ảnh; xanh lá = hộp được chọn (PICK), vàng = hộp hợp lệ khác.</figcaption></figure>
+      <figure class="wide"><img src="img/07_live.png" alt="Ba khung live với lớp depth và khung 3D"><figcaption><b>7. Live trên camera (20/11).</b> Lớp màu depth đè lên ảnh, khung 3D nằm trùng vùng depth của từng hộp ở cả 3 khung.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Kết quả pose trên khung mẫu</h2>
+    <div class="tbl"><table>
+      <tr><th>Hộp</th><th>Nguồn</th><th style="text-align:right">x</th><th style="text-align:right">y</th><th style="text-align:right">z (mm)</th><th style="text-align:right">Fitness</th><th style="text-align:right">RMSE (mm)</th><th>Mặt hút</th><th style="text-align:right">Nghiêng</th><th style="text-align:right">Điểm</th></tr>
+      <tr><td>D</td><td>depth</td><td class="num">170,1</td><td class="num">130,9</td><td class="num">895,7</td><td class="num">0,92</td><td class="num">2,42</td><td>long_a <span class="pill ok">PICK</span></td><td class="num">22,1°</td><td class="num">2,89</td></tr>
+      <tr><td>A</td><td>depth</td><td class="num">280,8</td><td class="num">156,3</td><td class="num">889,7</td><td class="num">0,84</td><td class="num">2,16</td><td>front</td><td class="num">11,2°</td><td class="num">2,77</td></tr>
+      <tr><td>C</td><td>depth</td><td class="num">228,8</td><td class="num">98,1</td><td class="num">898,7</td><td class="num">0,97</td><td class="num">2,31</td><td>long_a</td><td class="num">20,3°</td><td class="num">2,67</td></tr>
+      <tr><td>B</td><td>depth</td><td class="num">84,2</td><td class="num">179,2</td><td class="num">900,3</td><td class="num">0,73</td><td class="num">2,23</td><td>front</td><td class="num">10,2°</td><td class="num">1,85</td></tr>
+    </table></div>
+    <p class="meta">Tọa độ tâm hộp trong hệ <code>camera_color_optical_frame</code>. Sai số khớp 2,2–2,4 mm ở cả 4 hộp, cỡ nhiễu depth của Astra ở 0,9 m.</p>
+  </section>
+
+  <section>
+    <h2>Thời gian và chạy live</h2>
+    <div class="tbl"><table>
+      <tr><th>Bước</th><th style="text-align:right">Thời gian (ms)</th><th>Ghi chú</th></tr>
+      <tr><td>SIFT (tối đa 8 hộp)</td><td class="num">343–407</td><td>bước chậm nhất</td></tr>
+      <tr><td>Pose từ SIFT</td><td class="num">27–39</td><td>chưa ra pose nào live</td></tr>
+      <tr><td>Point cloud thùng</td><td class="num">64–67</td><td></td></tr>
+      <tr><td>Pose từ depth (cụm + ICP)</td><td class="num">172–202</td><td>7–11 ứng viên mỗi khung</td></tr>
+      <tr><td>Chọn điểm hút</td><td class="num">&lt; 1</td><td></td></tr>
+      <tr><td><b>Tổng</b></td><td class="num"><b>401–729</b></td><td>20 khung chạy liên tục</td></tr>
+    </table></div>
+    <div class="tbl"><table>
+      <tr><th>Chế độ</th><th>Kết quả</th></tr>
+      <tr><td>Chỉ SIFT 2D (xem ROI)</td><td>~3 khung/s, 3–4 hộp mỗi khung</td></tr>
+      <tr><td>Pipeline chạy liên tục</td><td>13/20 khung đủ 4 hộp, 3 khung thiếu 1, 4 khung thừa 1</td></tr>
+      <tr><td><code>~/detect</code> (median 5 khung), 10 lần</td><td>10/10 có điểm hút; 9 lần cùng hộp, lệch x 4,1 · y 4,7 · z 0,7 mm; 1 lần chọn hộp khác</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Độ ổn định: cùng cảnh, 6 khung</h2>
+    <div class="tbl"><table>
+      <tr><th>Hộp</th><th>Khung 0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>Nguyên nhân khi mất</th></tr>
+      <tr><td>A (280, 157)</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>—</td></tr>
+      <tr><td>B (84, 180), nằm</td><td><span class="pill bad">mất</span></td><td>✓</td><td><span class="pill bad">mất</span></td><td>✓</td><td>✓</td><td>✓</td><td>chỉ thấy 1 mặt; ICP trượt dọc mặt ~51 mm, vượt giới hạn 30 mm</td></tr>
+      <tr><td>C (228, 99)</td><td><span class="pill bad">mất</span></td><td>✓</td><td>✓</td><td>✓</td><td><span class="pill bad">mất</span></td><td>✓</td><td>đặt tâm lệch ~nửa chiều dài hộp (chọn nhầm đầu hộp)</td></tr>
+      <tr><td>D (170, 131)</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td><span class="pill warn">nghiệm khác</span></td><td><span class="pill warn">nghiệm khác</span></td><td>độ khớp 0,58 sát ngưỡng 0,5; z lệch 8 mm</td></tr>
+    </table></div>
+    <p class="prose meta">Cùng một khung chạy 3 lần cho kết quả giống hệt, nên thuật toán tất định; dao động đến từ nhiễu depth giữa các khung đẩy hai lỗi trên qua lại quanh ngưỡng.</p>
+  </section>
+
+  <section>
+    <h2>Đã thử và loại</h2>
+    <div class="tbl"><table>
+      <tr><th>Phương án</th><th>Kết quả</th><th>Quyết định</th></tr>
+      <tr><td>PPF (PCL) làm thêm giả thuyết pose</td><td>Giả lập 5 cảnh: không thêm hộp nào (35/35 cả hai), thêm 4 pose sai, 29–87 s/cảnh. Live: hộp nằm vẽ thành dựng, có khung ~5 s</td><td><span class="pill bad">tắt</span></td></tr>
+      <tr><td>Ảnh màu 1280 × 720 + depth 640 × 480</td><td>Không ghép được (lệch trung vị 18,6 px)</td><td><span class="pill bad">dùng 640 × 480</span></td></tr>
+      <tr><td>Hạ ngưỡng SIFT 20 → 15 inlier</td><td>Từ ≤ 2 lên 3–4 hộp mỗi khung</td><td><span class="pill ok">giữ</span></td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Hạn chế hiện tại</h2>
+    <ul class="prose">
+      <li>Chưa có hand-eye: pose còn ở hệ camera, robot chưa dùng trực tiếp được.</li>
+      <li>Số hộp tìm được dao động 2–4 trên cảnh tĩnh; độ lặp điểm hút ±4–5 mm.</li>
+      <li>SIFT nhận ra hộp ở 2D nhưng bước tạo pose 3D từ SIFT thất bại live; hướng hộp hiện chỉ dựa vào hình học (chưa phân biệt hai đầu hộp).</li>
+      <li>ROI ước bằng mắt; camera đặt tạm, ánh sáng phòng không kiểm soát.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Bước tiếp theo</h2>
+    <div class="tbl"><table>
+      <tr><th>Việc</th><th>Mục tiêu đo được</th></tr>
+      <tr><td>Sửa trượt ICP (hộp nằm) và sinh cả hai giả thuyết đầu hộp</td><td>4/4 hộp ở mọi khung; điểm hút lặp ≤ 2 mm</td></tr>
+      <tr><td>ROI tự động từ marker ArUco trên góc thùng</td><td>ROI lặp ±2 px qua 10 lần khởi động</td></tr>
+      <tr><td>Calib hand-eye, publish TF base_link → camera</td><td>Sai số chạm 5 điểm ≤ 3 mm</td></tr>
+      <tr><td>Gá cam cố định, đèn LED khuếch tán, khóa exposure</td><td>Kết quả không đổi khi bật/tắt đèn phòng</td></tr>
+      <tr><td>Lưu dữ liệu mỗi lần detect, đánh giá offline</td><td>≥ 50 cảnh có nhãn; theo dõi recall, pose sai, p95 thời gian, tỉ lệ gắp thành công</td></tr>
+    </table></div>
+  </section>
+</main>

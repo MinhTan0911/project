@@ -1,0 +1,158 @@
+<title>Đánh giá PPF AR4</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~72ch) like vision_report_2026-11-21; tables scroll in their own box. Same tokens. */
+:root {
+  --bg: #f6f7f8; --surface: #ffffff; --fg: #1b2026; --muted: #5b6672; --line: #d9dee3;
+  --accent: #0b6e8a; --ok: #1f7a3a; --warn: #a86400; --bad: #b3261e; --chip: #e8f1f4;
+  --f-body: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161a; --surface: #1a2026; --fg: #e4e8ec; --muted: #9aa5b0; --line: #2c343c;
+  --accent: #4fb6d3; --ok: #5cc27a; --warn: #e0a24a; --bad: #ef7a72; --chip: #1d2c33; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161a; --surface: #1a2026; --fg: #e4e8ec; --muted: #9aa5b0; --line: #2c343c;
+  --accent: #4fb6d3; --ok: #5cc27a; --warn: #e0a24a; --bad: #ef7a72; --chip: #1d2c33; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px; }
+main { max-width: 980px; margin: 0 auto; display: grid; gap: 36px; }
+section { display: grid; gap: 12px; min-width: 0; }
+.prose { max-width: 72ch; }
+h1, h2, h3 { line-height: 1.25; text-wrap: balance; margin: 0; }
+h1 { font-size: 1.9rem; }
+h2 { font-size: 1.3rem; padding-top: 12px; border-top: 1px solid var(--line); }
+h3 { font-size: 1.02rem; }
+p, ul, ol { margin: 0; }
+ul, ol { padding-left: 1.3em; display: grid; gap: 6px; }
+.eyebrow { font: 600 .75rem var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.meta { color: var(--muted); font-size: .9rem; }
+code, .mono { font-family: var(--f-mono); font-size: .86em; }
+.verdict { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 6px;
+  padding: 14px 18px; display: grid; gap: 8px; max-width: 80ch; }
+.verdict strong { color: var(--bad); }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; letter-spacing: .03em; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.tag { display: inline-block; font: 600 .72rem var(--f-mono); padding: 1px 7px; border-radius: 99px; background: var(--chip); color: var(--accent); white-space: nowrap; }
+.bad { color: var(--bad); font-weight: 600; }
+.ok { color: var(--ok); font-weight: 600; }
+.warn { color: var(--warn); font-weight: 600; }
+.formula { font-family: var(--f-mono); font-size: .9rem; background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 10px 14px; overflow-x: auto; white-space: pre; }
+</style>
+
+<main>
+  <header style="display:grid;gap:8px">
+    <span class="eyebrow">AR4 bin picking · perception · 2026-11-25</span>
+    <h1>PPF không dùng được cho hộp sữa trong thùng</h1>
+    <p class="meta">Point Pair Features (PCL 1.14 <code>PPFRegistration</code>) trong <code>src/ar4_perception/core/src/ppf_pose.cpp</code>, gọi từ <code>depth_pose.cpp</code>. Camera Astra Pro eye-to-hand, cách đáy thùng ~0.94 m, hộp 45 × 30 × 120 mm.</p>
+  </header>
+
+  <div class="verdict">
+    <p><strong>Kết luận: giữ <code>ppf_enable: false</code>.</strong> Trong 5 lần đo (synthetic, live, bench trên cảnh thật), PPF chưa lần nào tìm thêm được hộp mà nhánh face-fit + ICP bỏ sót. Nó thêm pose sai và chậm hơn 20–200 lần (0.15–48 s mỗi lần gọi, so với ~0.2–0.4 s cho cả nhánh depth).</p>
+    <p>Lỗi nằm ở bản chất bài toán, không chỉ ở tham số. Hộp là khối mặt phẳng nên cặp điểm trên cùng một mặt không mang thông tin tư thế. Depth của Astra ở 0.94 m lại thiếu đúng phần cạnh, là chỗ duy nhất phân biệt được tư thế.</p>
+  </div>
+
+  <section>
+    <h2>Số đo</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Ngày</th><th>Thí nghiệm</th><th>Kết quả</th><th>Thời gian</th></tr></thead>
+        <tbody>
+          <tr><td>11-20</td><td><span class="tag">synthetic</span> <code>DepthPose.SyntheticBinWithPpf</code>, 5 cảnh × 7 hộp</td>
+            <td>Tắt PPF: tìm 35/35, 0 pose sai. Bật PPF: tìm 35/35, <span class="bad">4 pose sai</span>. Không tăng recall.</td>
+            <td class="bad">27–87 s / cảnh</td></tr>
+          <tr><td>11-20</td><td><span class="tag">live</span> <code>ppf_enable:=true</code>, 120 khung<br><span class="meta">(trước khi giới hạn PPF vào cụm chưa có pose)</span></td>
+            <td>Có 1 hộp nằm bị vẽ thành khối dựng đứng, 1 khung bị xoắn. Tìm 3/4 hộp ở 2/3 ảnh kiểm (PPF tắt: 4/4 ở 3/3 ảnh).</td>
+            <td><span class="ok">66 khung &lt; 1 s</span>, <span class="bad">52 khung 4.7–6.8 s, 2 khung 16.5–16.9 s</span></td></tr>
+          <tr><td>11-21</td><td><span class="tag">bench</span> cảnh thật <code>.cache/jitter/sample_001</code>, cụm quanh hộp D (r 70 mm, 2712 điểm)</td>
+            <td>leaf 10 mm: 2 giả thuyết, <span class="bad">không cái nào ở hộp D</span>. leaf 7 mm: lệch ~23 mm. leaf 5 mm: lệch ~19 mm.<br>Cả ROI (10 687 điểm, 4 hộp), leaf 10 mm: 3 giả thuyết, 1 sai độ sâu.</td>
+            <td>match 0.15–4.5 s (cụm); train 5 mm: 17.7 s; <span class="bad">cả ROI 47.9 s</span></td></tr>
+          <tr><td>11-25</td><td><span class="tag">live</span> cảnh 4 hộp chồng nghiêng, 3 lần detect</td>
+            <td><span class="warn">0 giả thuyết PPF</span>: PPF chỉ chạy trên cụm chưa có pose face-fit (<code>depth_pose.cpp:536</code>), mà cụm nào có hộp cũng đã có pose (kể cả pose lệch). Kết quả giống hệt khi tắt.</td>
+            <td>402–552 ms (không đổi)</td></tr>
+          <tr><td>11-25</td><td><span class="tag">bench mới</span> hộp trên cùng (cao ~86 mm, nghiêng ~30°), mẫu <code>.cache/seam/live17/00</code>, cụm r 70 mm, 3105 điểm, PPF rồi ICP như <code>depth_pose</code></td>
+            <td>leaf 10 mm: 1 giả thuyết (202, 55, 877) mm. Sau ICP: (196, 49, 876), fitness 0.63, mặt trên nghiêng 31° ⇒ <span class="bad">vẫn bị loại <code>tilt</code></span>. Face-fit cùng hộp: (193, 44, 861), fitness 0.66–0.69, nghiêng 29–30°.<br>leaf 7 mm: 1 giả thuyết, <span class="bad">ICP thất bại</span>.</td>
+            <td class="bad">match 17.5–19.7 s</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="meta prose">Nhánh face-fit + ICP trên cả ROI: 0.15–0.42 s (log live 11-25). Tọa độ theo <code>camera_color_optical_frame</code>, mm. Hộp trên cùng không có ground truth, nên chỉ so được với pose face-fit, fitness và gate.</p>
+  </section>
+
+  <section class="prose">
+    <h2>Vì sao không dùng được</h2>
+    <h3>1. Hộp chữ nhật là trường hợp xấu nhất của PPF</h3>
+    <p>PPF bỏ phiếu theo đặc trưng của từng cặp điểm có pháp tuyến:</p>
+    <div class="formula">F(p1, p2) = ( ‖d‖, ∠(n1, d), ∠(n2, d), ∠(n1, n2) ),   d = p2 − p1</div>
+    <p>Hai điểm trên cùng một mặt phẳng luôn có ∠(n1, n2) = 0 và ∠(n1, d) = ∠(n2, d) = 90°, nên F chỉ còn phụ thuộc khoảng cách. Với <code>dist_step</code> 10 mm, mọi cặp trên mặt 120 × 45 mm chỉ rơi vào ~13 ô hash. Chúng khớp với cặp ở bất kỳ vị trí và góc xoay nào trên bất kỳ mặt phẳng nào của model. Phiếu dồn đều theo các phép trượt và xoay trong mặt phẳng, cộng thêm đối xứng 180° của hộp.</p>
+    <p>Chỉ những cặp nằm vắt qua cạnh (hai mặt khác nhau) mới mang thông tin tư thế. Camera nhìn từ trên thường thấy 1–2 mặt, nên số cặp vắt cạnh ít.</p>
+    <h3>2. Depth thiếu đúng chỗ cần</h3>
+    <ul>
+      <li>Ở 0.86–0.94 m, mặt 120 × 45 mm chỉ chiếm khoảng 80 × 30 px depth. Sau voxel 8 mm (<code>scene_leaf</code>) mỗi mặt còn cỡ 80 điểm. Mặt bên dày 30 mm chỉ còn vài hàng điểm.</li>
+      <li>Ở cạnh hộp, depth Astra bị bóng IR, bị làm tròn và mất điểm. Pháp tuyến ở đó (bán kính 9 mm) trộn hai mặt, mà đây lại đúng là các cặp vắt cạnh PPF cần.</li>
+      <li>Depth đăng ký nghiêng ~6.5° so với ảnh màu (đo 11-25). Lỗi này dịch mọi pháp tuyến cùng một góc, nên không phá PPF, nhưng làm pose ra lệch cùng chiều với face-fit.</li>
+    </ul>
+    <h3>3. Hạn chế trong PCL <code>PPFRegistration</code> (1.14)</h3>
+    <ul>
+      <li><code>max_votes</code> kiểu unsigned nhân 0.9. Khi một điểm tham chiếu chỉ được ≤ 1 phiếu, ngưỡng bị cắt về 0 và mọi ô accumulator đều thành pose. <code>clusterPoses</code> khi đó chạy bậc 2, nên thời gian nhảy từ 0.15 s lên 48 s, tùy cảnh, không đoán trước được.</li>
+      <li>Không có ngưỡng phiếu tối thiểu, nên lần nào cũng trả về pose tốt nhất, kể cả khi pose đó sai. Mỗi lần <code>align</code> chỉ trả 1 pose, muốn có hộp thứ hai phải xóa điểm rồi chạy lại.</li>
+    </ul>
+    <h3>4. Không có chỗ đặt PPF hợp lý trong pipeline</h3>
+    <ul>
+      <li><b>Chạy trên mọi cụm:</b> pose sai, có pose sai thay luôn pose face-fit đúng, và chậm (live 11-20).</li>
+      <li><b>Chỉ chạy trên cụm face-fit không giải thích được</b> (hiện tại): trên cảnh thật, các cụm đó là thành thùng hoặc rác. PPF chỉ sinh thêm pose giả (synthetic: +4), còn hộp bị face-fit cho pose lệch thì PPF không bao giờ được gọi (live 11-25: 0 lần).</li>
+      <li><b>Ép chạy trên hộp bị pose lệch</b> (bench 11-25): kết quả không tốt hơn face-fit, mà lâu hơn ~20 s.</li>
+    </ul>
+  </section>
+
+  <section class="prose">
+    <h2>Đã thử để cứu</h2>
+    <ul>
+      <li>Kích thước lưới model 5 / 7 / 10 mm. 5 mm train 17 s và match mất vài phút trên 1 hộp. Mặc định giữ 10 mm.</li>
+      <li>Snap pháp tuyến model về 6 hướng mặt (theo guide): chậm ~8 lần, đã bỏ.</li>
+      <li>Giới hạn thời gian bằng voxel scene 8 mm và <code>scene_ref_rate</code> 10.</li>
+      <li>Chỉ chạy PPF trên cụm chưa có pose, và không cho pose PPF thay pose face-fit khi gộp.</li>
+    </ul>
+  </section>
+
+  <section class="prose">
+    <h2>Muốn dùng lại PPF thì phải làm gì</h2>
+    <ol>
+      <li>Tự viết vòng bỏ phiếu: có ngưỡng phiếu tối thiểu, chỉ dùng cặp vắt cạnh (bỏ cặp đồng phẳng), kiểm hình sau khi có pose (độ phủ mặt, điểm thấp hơn mặt).</li>
+      <li>Depth tốt hơn ở cạnh: camera gần hơn, hoặc cảm biến khác. Sửa lỗi nghiêng depth ↔ màu trước.</li>
+      <li>Đo lại trên bộ có hộp nghiêng / bị che (<code>ar4_eval</code> chưa có cờ <code>--ppf</code>).</li>
+    </ol>
+    <p>Chi phí ước lượng vài ngày và không chắc thành công. Với vật dạng hộp có in hình, nguồn khởi tạo tư thế hợp lý hơn là ảnh màu (SIFT → solvePnP), xem phần sau.</p>
+  </section>
+
+  <section class="prose">
+    <h2>Liên quan: ảnh màu trên cảnh hiện tại</h2>
+    <p>solvePnP cần các góc mặt hộp từ SIFT. Trên cảnh hiện tại SIFT đang ở dưới ngưỡng:</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Cảnh</th><th>Mặt tốt nhất (inlier homography)</th><th>Ngưỡng</th><th>Detection trong log live</th></tr></thead>
+        <tbody>
+          <tr><td>11-23, hộp nằm phẳng (<code>seam/s</code>, <code>tw</code>)</td><td>front 18–22, long_b 17</td><td>15</td><td class="ok">thường 3–4 / khung, 17–118 pose nguồn SIFT / log</td></tr>
+          <tr><td>11-25, hộp chồng nghiêng (<code>live16</code>, <code>live17</code>)</td><td>7–15 (end_a 10)</td><td>15 (end 10)</td><td class="bad">0 det ở 46/46 khung (log gates)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="meta">Mặt hộp ở khoảng cách này rộng ~70 × 27 px, còn template rộng 650 px. Trên cảnh hiện tại 100 % pose đến từ nhánh depth (face-fit + ICP).</p>
+  </section>
+
+  <section class="prose">
+    <h2>Dữ liệu và cách tái lập</h2>
+    <ul>
+      <li>Log live: <code>log/pipeline_2026-11-20_ppf.log</code>, <code>log/pipeline_2026-11-25_ppf.log</code>, <code>log/pipeline_2026-11-25_gates.log</code>.</li>
+      <li>Bench 11-25: <code>.cache/pnp/ppf_top.cpp</code> (link <code>.cache/build-core/libar4_core.a</code>):<br><code>ppf_top models/milk_box_180_color/milk_box_180_color.ply .cache/seam/live17/00 0.010 0.193 0.044 0.07 0.915</code></li>
+      <li>SIFT: <code>python3 .cache/pnp/sift_check.py &lt;sample dirs&gt;</code> (mô phỏng <code>SiftDetector</code>: CLAHE 2, upscale 2, ratio 0.75, RANSAC 4 px).</li>
+      <li>Synthetic: test <code>DISABLED_SyntheticBinWithPpf</code> trong <code>test/test_depth_pose.cpp</code>.</li>
+    </ul>
+    <p class="meta">Giới hạn: hộp trên cùng không có ground truth. Bench cắt cụm theo bán kính nên dính một phần hộp bên cạnh (cụm thật của <code>depth_pose</code> cũng nối các hộp chồng nhau). Recall trên hộp nghiêng / bị che chưa đo với PPF.</p>
+  </section>
+</main>

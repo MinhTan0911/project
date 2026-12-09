@@ -1,0 +1,29 @@
+{
+ "K": [
+  570.3422047415297,
+  0.0,
+  319.5,
+  0.0,
+  570.3422047415297,
+  239.5,
+  0.0,
+  0.0,
+  1.0
+ ],
+ "K_source": "/camera/rgb/camera_info (driver default, uncalibrated)",
+ "depth_registered_to_color": true,
+ "depth_unit": "mm",
+ "roi_xywh": [
+  250,
+  100,
+  265,
+  270
+ ],
+ "z_range_m": [
+  0.3,
+  1.2
+ ],
+ "frame_id": "camera_color_optical_frame",
+ "stamp_depth": 1794486416.2371476,
+ "stamp_color": 1794486416.230855
+}

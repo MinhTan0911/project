@@ -5,6 +5,7 @@
   capture     live view; SPACE saves image (+ base_link->ee_link TF with --robot), q quits
   intrinsics  folder of images -> ROS camera_info yaml (for astra color_info_url)
   handeye     folder of robot samples -> base_link -> camera optical frame
+              (--marker-id/--marker-mm: one ArUco on the flange instead of the board, also for capture)
   selftest    synthetic images/poses through the same code paths (no camera, no robot)
 
 OpenCV 4.6 legacy aruco API (Ubuntu 24.04). Newer OpenCV draws a different ChArUco layout
@@ -55,6 +56,33 @@ def board_pose(gray, board, K, D):
     return T
 
 
+def marker_corners(gray):
+    """-> {id: 4x2 corners (TL, TR, BR, BL)} for every DICT marker in view."""
+    prm = ARUCO.DetectorParameters_create()
+    prm.cornerRefinementMethod = ARUCO.CORNER_REFINE_SUBPIX  # synthetic 100 mm @0.75 m: median 7.8 -> 2.7 mm
+    prm.minMarkerDistanceRate = 0.01  # default 0.05 drops a marker whose cut card edge is < ~1/20 perimeter away
+    corners, ids, _ = ARUCO.detectMarkers(gray, DICT, parameters=prm)
+    out = {}
+    for i, c in zip([] if ids is None else ids.ravel(), corners):
+        c = c.reshape(4, 2)  # same ID twice: keep the larger square (synthetic: the smaller one was off ~100 mm)
+        if int(i) not in out or cv2.arcLength(c, True) > cv2.arcLength(out[int(i)], True):
+            out[int(i)] = c
+    return out
+
+
+def marker_pose(corners, size_m, K, D):
+    """4x2 corners -> 4x4 T_cam_marker (m); marker x right, y up, z towards the camera."""
+    h = size_m / 2
+    obj = np.array([[-h, h, 0], [h, h, 0], [h, -h, 0], [-h, -h, 0]])
+    ok, rvec, tvec = cv2.solvePnP(obj, corners.astype(np.float64), K, D, flags=cv2.SOLVEPNP_IPPE_SQUARE)
+    if not ok:
+        return None
+    T = np.eye(4)
+    T[:3, :3] = cv2.Rodrigues(rvec)[0]
+    T[:3, 3] = tvec.ravel()
+    return T
+
+
 # ---------------------------------------------------------------- board
 def cmd_board(a):
     mm2px = DPI / 25.4
@@ -86,7 +114,12 @@ def cmd_capture(a):
     if a.robot:
         import tf2_ros
         buf = tf2_ros.Buffer()
-        tf2_ros.TransformListener(buf, node)
+        # own node + thread: on the image node, spin_once took 1 message per frame and /tf fell ~4 s behind
+        from sensor_msgs.msg import JointState
+        tf_node, joints = rclpy.create_node("charuco_capture_tf"), {}
+        # joint angles too, for checking FK joint by joint (latest message: the arm is still when saving)
+        tf_node.create_subscription(JointState, "/joint_states", lambda m: joints.update(zip(m.name, m.position)), 10)
+        tf_listener = tf2_ros.TransformListener(buf, tf_node, spin_thread=True)  # noqa: F841
     board, out = make_board(a.square_mm), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     n = len(list(out.glob("*.png")))
@@ -99,10 +132,17 @@ def cmd_capture(a):
             continue
         msg = latest[0]
         img = bridge.imgmsg_to_cv2(msg, "bgr8")
-        cc, ci = detect(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), board)
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         view = img.copy()
-        if cc is not None:
-            ARUCO.drawDetectedCornersCharuco(view, cc, ci)
+        if a.marker_id is None:
+            cc, ci = detect(gray, board)
+            if cc is not None:
+                ARUCO.drawDetectedCornersCharuco(view, cc, ci)
+        else:  # one flange marker: its 4 corners stand in for the board corners
+            c = marker_corners(gray).get(a.marker_id)
+            cc = None if c is None else c.reshape(-1, 1, 2)
+            if cc is not None:
+                ARUCO.drawDetectedMarkers(view, [c.reshape(1, 4, 2)], np.array([[a.marker_id]]))
         cv2.putText(view, f"{0 if cc is None else len(cc)} corners  saved {n}", (10, 30),
                     cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0) if cc is not None else (0, 0, 255), 2)
         cv2.imshow("charuco_capture", view)
@@ -112,7 +152,7 @@ def cmd_capture(a):
         if key != ord(" "):
             continue
         if cc is None:
-            print("not saved: board not detected")
+            print("not saved: board/marker not detected")
             continue
         sample = {"frame_id": msg.header.frame_id, "stamp": msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9}
         if a.robot:
@@ -124,15 +164,17 @@ def cmd_capture(a):
                 continue
             sample["base_T_ee"] = [t.translation.x, t.translation.y, t.translation.z,
                                    t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w]
+            sample["joints"] = dict(joints)
         cv2.imwrite(str(out / f"{n:03d}.png"), img)
         (out / f"{n:03d}.json").write_text(json.dumps(sample))
         n += 1
         print(f"saved {n}: {len(cc)} corners")
     cv2.destroyAllWindows()
+    rclpy.shutdown()  # stops the TF listener thread, else the process never exits
 
 
 # ---------------------------------------------------------------- intrinsics
-def calibrate_intrinsics(images, board):
+def calibrate_intrinsics(images, board, flags=0):
     """images: list of gray arrays -> (rms_px, K, D, size, used)."""
     cc_all, ci_all = [], []
     for g in images:
@@ -143,7 +185,7 @@ def calibrate_intrinsics(images, board):
     if len(cc_all) < 10:
         raise SystemExit(f"only {len(cc_all)} usable views; need >= 10 (vary tilt, distance, image corners)")
     size = images[0].shape[::-1]
-    rms, K, D, _, _ = ARUCO.calibrateCameraCharuco(cc_all, ci_all, board, size, None, None)
+    rms, K, D, _, _ = ARUCO.calibrateCameraCharuco(cc_all, ci_all, board, size, None, None, flags=flags)
     return rms, K, D.ravel()[:5], size, len(cc_all)
 
 
@@ -165,7 +207,7 @@ def load_intrinsics(path):
 def cmd_intrinsics(a):
     files = sorted(Path(a.images).glob("*.png"))
     imgs = [cv2.imread(str(f), cv2.IMREAD_GRAYSCALE) for f in files]
-    rms, K, D, size, used = calibrate_intrinsics(imgs, make_board(a.square_mm))
+    rms, K, D, size, used = calibrate_intrinsics(imgs, make_board(a.square_mm), cv2.CALIB_FIX_K3 if a.fix_k3 else 0)
     Path(a.out).write_text(yaml.safe_dump(ros_camera_yaml(K, D, size), sort_keys=False))
     print(f"{used}/{len(files)} views, RMS reprojection {rms:.3f} px (want < 0.5)")
     print(f"fx {K[0, 0]:.1f} fy {K[1, 1]:.1f} cx {K[0, 2]:.1f} cy {K[1, 2]:.1f}  D {np.round(D, 4).tolist()}")
@@ -215,12 +257,18 @@ def solve_eye_to_hand(base_T_ee, cam_T_board):
 def cmd_handeye(a):
     K, D, _ = load_intrinsics(a.intrinsics)
     board = make_board(a.square_mm)
+    if a.marker_id is None:
+        pose = lambda g: board_pose(g, board, K, D)
+    else:
+        def pose(g):
+            c = marker_corners(g).get(a.marker_id)
+            return None if c is None else marker_pose(c, a.marker_mm / 1000, K, D)
     be, cb, frame = [], [], None
     for js in sorted(Path(a.samples).glob("*.json")):
         s = json.loads(js.read_text())
         if "base_T_ee" not in s:
             continue
-        T = board_pose(cv2.imread(str(js.with_suffix(".png")), cv2.IMREAD_GRAYSCALE), board, K, D)
+        T = pose(cv2.imread(str(js.with_suffix(".png")), cv2.IMREAD_GRAYSCALE))
         if T is None:
             print(f"skip {js.stem}: board not found")
             continue
@@ -229,10 +277,13 @@ def cmd_handeye(a):
         frame = s["frame_id"]
     if len(be) < 8:
         raise SystemExit(f"only {len(be)} robot samples; need >= 8 with varied J4/J5/J6 orientations")
+    if a.marker_id is not None and len(be) < 25:
+        print(f"warning: {len(be)} samples; one marker needs ~30 (synthetic: 15 -> ~6 mm, 30 -> ~4 mm error)")
     base_T_cam, ee_T_board, smm, sdeg = solve_eye_to_hand(be, cb)
-    p = T_to_pose7(base_T_cam)
+    p = [float(v) for v in T_to_pose7(base_T_cam)]  # numpy floats break yaml.safe_dump
     res = {"parent": "base_link", "child": frame, "xyz": p[:3], "xyzw": p[3:], "samples": len(be),
-           "spread_mm": smm, "spread_deg": sdeg, "ee_T_board_xyz": list(ee_T_board[:3, 3])}
+           "spread_mm": float(smm), "spread_deg": float(sdeg),
+           "ee_T_board_xyz": [float(v) for v in ee_T_board[:3, 3]]}
     Path(a.out).write_text(yaml.safe_dump(res, sort_keys=False))
     print(f"{len(be)} samples; ee->board consistency spread {smm:.1f} mm / {sdeg:.2f} deg (want < ~3 mm / 0.5 deg)")
     print("ros2 run tf2_ros static_transform_publisher --x {:.5f} --y {:.5f} --z {:.5f} "
@@ -253,6 +304,20 @@ def render(board, K, T_cam_board, size, blur=0.8, noise=2.0, rng=None):
     S = np.array([[1 / ppm, 0, -pad / ppm], [0, 1 / ppm, -pad / ppm], [0, 0, 1]])
     Hb = K @ np.column_stack([T_cam_board[:3, 0], T_cam_board[:3, 1], T_cam_board[:3, 3]])
     img = cv2.warpPerspective(tex, Hb @ S, size, flags=cv2.INTER_AREA, borderValue=110)
+    img = cv2.GaussianBlur(img, (0, 0), blur)
+    rng = rng or np.random.default_rng(0)
+    return np.clip(img + rng.normal(0, noise, img.shape), 0, 255).astype(np.uint8)
+
+
+def render_marker(mid, size_m, K, T_cam_marker, size, blur=0.8, noise=2.0, rng=None):
+    """Synthetic camera image of one marker (marker_pose frame: centred, y up) on a white card."""
+    ppm, pad = 4000, 200
+    tex = ARUCO.drawMarker(DICT, mid, round(size_m * ppm), borderBits=1)
+    tex = cv2.copyMakeBorder(tex, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
+    h = size_m / 2
+    S = np.array([[1 / ppm, 0, -pad / ppm - h], [0, -1 / ppm, pad / ppm + h], [0, 0, 1]])
+    Hm = K @ np.column_stack([T_cam_marker[:3, 0], T_cam_marker[:3, 1], T_cam_marker[:3, 3]])
+    img = cv2.warpPerspective(tex, Hm @ S, size, flags=cv2.INTER_AREA, borderValue=110)
     img = cv2.GaussianBlur(img, (0, 0), blur)
     rng = rng or np.random.default_rng(0)
     return np.clip(img + rng.normal(0, noise, img.shape), 0, 255).astype(np.uint8)
@@ -315,7 +380,34 @@ def cmd_selftest(_a):
           f"spread {smm:.1f} mm / {sdeg:.2f} deg")
     assert terr < 5 and rerr < 0.5
 
-    # 4) pose7 round trip
+    # 4) eye-to-hand with one 100 mm flange marker, 640x480 Astra-like camera.
+    # Sweep (10 seeds): 15 samples median 5.9 / max 10.8 mm, 30 samples 4.0 / 6.8 mm -> capture ~30.
+    K4 = np.array([[590.0, 0, 327.0], [0, 590.0, 247.0], [0, 0, 1]])
+    mk = 0.10
+    ee_T_m = np.eye(4)
+    ee_T_m[:3, :3] = rot(np.pi, 0, 0)
+    ee_T_m[:3, 3] = [0, 0, 0.01]
+    be, cm = [], []
+    for _ in range(200):
+        if len(be) == 30:
+            break
+        c_T_m = np.eye(4)
+        c_T_m[:3, :3] = rot(*rng.uniform(-0.6, 0.6, 3)) @ rot(np.pi, 0, 0)  # marker z faces the camera
+        c_T_m[:3, 3] = [rng.uniform(-0.1, 0.1), rng.uniform(-0.08, 0.08), rng.uniform(0.6, 0.9)]
+        b_T_e = base_T_cam @ c_T_m @ np.linalg.inv(ee_T_m)
+        b_T_e[:3, 3] += rng.normal(0, 0.0005, 3)
+        c = marker_corners(render_marker(7, mk, K4, c_T_m, (640, 480), rng=rng)).get(7)
+        if c is not None:
+            be.append(b_T_e)
+            cm.append(marker_pose(c, mk, K4, np.zeros(5)))
+    est, _, smm, sdeg = solve_eye_to_hand(be, cm)
+    terr = np.linalg.norm(est[:3, 3] - base_T_cam[:3, 3]) * 1e3
+    rerr = np.degrees(np.arccos(np.clip((np.trace(est[:3, :3].T @ base_T_cam[:3, :3]) - 1) / 2, -1, 1)))
+    print(f"eye-to-hand (one 100 mm marker, {len(be)} samples, 640x480): error {terr:.2f} mm / {rerr:.3f} deg, "
+          f"spread {smm:.1f} mm / {sdeg:.2f} deg")
+    assert terr < 10 and rerr < 1.0
+
+    # 5) pose7 round trip
     p = T_to_pose7(base_T_cam)
     assert np.allclose(pose7_to_T(p), base_T_cam, atol=1e-9)
     print("SELFTEST PASS")
@@ -332,15 +424,19 @@ def main():
     p.add_argument("--out", default=str(root / "data/calib/intrinsics"))
     p.add_argument("--robot", action="store_true", help="also save TF base_link->ee_link (hand-eye samples)")
     p.add_argument("--square-mm", type=float, default=SQUARE_MM, help="measured printed square size")
+    p.add_argument("--marker-id", type=int, help="single flange ArUco (DICT_4X4_50) instead of the board")
     p = sub.add_parser("intrinsics")
     p.add_argument("--images", default=str(root / "data/calib/intrinsics"))
     p.add_argument("--out", default=str(root / "data/calib/astra_color_1280x720.yaml"))
     p.add_argument("--square-mm", type=float, default=SQUARE_MM)
+    p.add_argument("--fix-k3", action="store_true", help="k3 = 0 (2 radial terms) when edge coverage is thin")
     p = sub.add_parser("handeye")
     p.add_argument("--samples", default=str(root / "data/calib/handeye"))
-    p.add_argument("--intrinsics", default=str(root / "data/calib/astra_color_1280x720.yaml"))
+    p.add_argument("--intrinsics", default=str(root / "data/calib/astra_color_640x480.yaml"))
     p.add_argument("--out", default=str(root / "data/calib/base_to_camera.yaml"))
     p.add_argument("--square-mm", type=float, default=SQUARE_MM)
+    p.add_argument("--marker-id", type=int, help="single flange ArUco instead of the board (same as capture)")
+    p.add_argument("--marker-mm", type=float, default=92.0, help="measured black edge of the flange marker (printed copy: 92)")
     sub.add_parser("selftest")
     a = ap.parse_args()
     if getattr(a, "out", None):

@@ -19,8 +19,7 @@
 - Work only in `/home/tan/f_project`; `/home/tan/project` is read-only reference.
 - Follow the user's latest explicit decision; an older proposal or ambiguous numbered reply is not a new requirement.
 - ROS 2 Jazzy (check installed APIs), Python launch files, C++17 for perception/control.
-- Control split: PC = IK/FK, trajectory planning/sampling, unit conversion. Teensy = USB/RS485, local supervision. MKS = motor closed loop. No Teensy PID, IK or trajectory planner.
+- Control split: PC = IK/FK, trajectory planning/sampling, unit conversion. Teensy, local supervision. MKS = motor closed loop. No Teensy PID, IK or trajectory planner.
 - Mock is the default. Manuals don't prove installed firmware/calibration/behavior. Never invent MKS packets, mechanics or stop confirmation.
 - No flash, homing or robot motion unless the user explicitly authorizes it.
 - Preserve existing changes; run checks that fit the change (docs-only → doc check, not robot tests).
-- Design contracts and routing: `src/ar4-bin-picking-docs (2)/AGENTS.md`.
