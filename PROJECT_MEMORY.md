@@ -10,7 +10,7 @@ Kết quả test ở đây là bằng chứng lịch sử có ghi ngày, không 
 
 ### Môi trường, repo
 - Ubuntu 24.04.5, ROS 2 Jazzy, MoveIt 2.12.4, ros2_control 4.48.1, OpenCV 4.6, PCL 1.14; shell bash (alias `ar4` trong `~/.bashrc`). Build: `colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release`. Config/URDF trong `install/` là symlink ⇒ đổi yaml/xacro không cần build; đổi C++ phải tắt launch (không ghi đè .so đang nạp) rồi build.
-- Git: `main` = `origin/main` (`git@github.com:MinhTan0911/project.git`), HEAD `a7eaad1` (12-09). **Chưa commit (kiểm 2026-12-15): 26 file sửa** (C++ `ar4_hardware` 12-13 + 12-15, `mks_mk3.yaml`, `mk3.yaml`, `ar.urdf.xacro`, `joint_limits.yaml`, `camera_world.yaml`, `pipeline.yaml`, `sift_detection.yaml`, `mks_tool.py`, `patches/moveit2_calibration.patch`, README/VAN_HANH/docs, memory) **+ 26 mục untracked** (`scripts/aruco_tools.py`, `aruco_touch.py`, `record_move.py`, `data/motion/`, `data/calib/intrinsics/`, calib/report 12-14, `data/aruco/`, `data/mks_config/`, các zip…). Repo con `src/ros2_astra_camera`, `src/moveit2_calibration` (gitignore) lưu bằng `patches/*.patch`. Nhánh cục bộ `worktree-aruco-measured-size`, `worktree-cam-urdf-position` chưa xử lý.
+- Git (12-17): nhánh **`update-2026-12-17`** = `origin/update-2026-12-17` (commit `99da2e1` code/config/docs + `d4a624f` dữ liệu + commit memory), tách từ `main` `a7eaad1`; **`origin/main` vẫn ở `f724f0f`, chưa merge** (chờ user). Còn untracked có chủ ý: `data/live_2026-12-05.zip`, `data/motion.zip` (bản trùng, không xoá). Repo con `src/ros2_astra_camera`, `src/moveit2_calibration` (gitignore) lưu bằng `patches/*.patch`. Nhánh cục bộ `worktree-aruco-measured-size`, `worktree-cam-urdf-position` chưa xử lý.
 - `install/ar4_hardware` build 2026-12-15 14:17 (`cruise_s`, nhận mode 4 + 5). **Source mới hơn install** (thêm quy đổi MStep 128, 12-15 16:00): chưa build vào `install/` vì launch đang mở; driver vẫn MStep 16 nên bản cũ vẫn đúng.
 
 ### Quyết định đang hiệu lực
@@ -148,7 +148,7 @@ Plan `~/.claude/plans/i-u-ch-nh-t-c-sparkling-riddle-of-1083c1aa-37d3-48b3-8b0a-
 - Lắp giác hút + bơm/van, TCP giác hút, FSM pick-place, node nhận `pick_pose` (đổi frame qua TF). Tiếp cận điểm gắp cùng một chiều (khe hở J5), đoạn cuối chậm. [robot] Đo độ lặp lại đầu tool (mục tiêu ±3 mm; > ±3 mm ⇒ căng đai J5 trước).
 
 ### 5.6 Repo / hệ thống / tài liệu
-- Commit phần chưa commit khi user muốn (C++ 12-13 + config + scripts + data); trước đó kiểm file lớn/trùng: `data/live_2026-12-05.zip` (35 MB, có thể trùng thư mục đã commit), `data/motion.zip`, `data/motion (Copy)/`, `data/calib/intrinsics/` (69 MB).
+- Đã commit + đẩy nhánh `update-2026-12-17` (12-17). [quyết] merge vào `main`; xoá 2 zip trùng hay không.
 - VAN_HANH 7.4 còn ghi "Hand-eye chỉ dùng plugin MoveIt" ⇒ cập nhật theo quyết định OpenCV 12-14; 7.3 chưa đối chiếu với cách làm TF bằng bảng ChArUco 12-14.
 - [quyết] Tắt `unattended-upgrades` trên PC robot (12-11 tự nâng NVIDIA/kernel/Qt giữa lúc robot chạy ⇒ RViz lỗi GLX, phải reboot).
 - moveit2_calibration: test `GetSolverNames`, `SolveAXEQXB` FAIL từ trước (plugin không còn dùng; tuỳ).
@@ -364,4 +364,10 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - **Đổi (VAN_HANH 7.1, home_mới = home_cũ − d, d = −1.7):** `mks_mk3.yaml` J2 `home_deg` −35.5 → **−33.8** (+ chú thích); `mk3.yaml` `j2_limit_min` −33.5 → **−31.8** (max 90 giữ) + chú thích. Sau lùi 3° J2 ở −30.8, trong limit.
 - **Kiểm:** xacro mks: J2 home −33.8, limit −31.8…90°; J5 −102 / ±99.25; `colcon test annin_ar4_moveit_config` 5 test, 0 lỗi. Không chạy robot.
 - **Giới hạn / bước tiếp:** launch đang chạy vẫn dùng số cũ ⇒ tắt launch + homing lại mới có hiệu lực; sau đó tư thế 0 phải thấy tay trên thẳng đứng (đo lại). Muốn đúng số −2 của user thì home −33.5 / limit −31.5.
+
+### 2026-12-17 — Commit + đẩy lên GitHub (user: "commit code đến ngày hôm nay rồi đẩy lên github")
+- **Kiểm trước commit (phiên này):** quét bí mật (khoá/token/password) trên file sẽ commit: không có. Launch mks đang chạy ⇒ không chạy `colcon test ar4_hardware`; chỉ binary: `test_mks` 48/48, `test_core` 18/18 (binary 12-15 17:01 ≥ mtime source). `annin_ar4_moveit_config` 5/5 (entry trước).
+- **Trùng lặp (kiểm):** `data/live_2026-12-05.zip` cùng danh sách 121 file với thư mục đã commit; mọi file trong `data/motion.zip` có trong `data/motion/` ⇒ không commit, để nguyên. `data/motion (Copy)/` có 12 file (6 chuyển động 12-11 20:27–20:28) không có trong `data/motion/` ⇒ commit nguyên tên.
+- **Git:** đang ở `main` ⇒ tạo nhánh `update-2026-12-17`; commit `99da2e1` (26 file sửa + 3 script), `d4a624f` (data/aruco, calib, mks_config, motion, motion (Copy), docs/reports); `git push -u origin update-2026-12-17` thành công (gồm cả 2 commit memory cũ `ef648cd`, `a7eaad1`). Chưa merge `main`, chưa mở PR.
+- **Bước tiếp:** user chọn merge vào `main` (PR hoặc fast-forward) và có xoá 2 zip trùng không.
 
