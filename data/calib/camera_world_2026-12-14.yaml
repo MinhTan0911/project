@@ -1,0 +1,13 @@
+parent: world
+child: camera_link
+xyz:
+- -0.04863
+- -0.25601
+- 0.81246
+xyzw:
+- -0.692593
+- 0.002378
+- 0.721297
+- 0.006425
+method: 'ESTIMATE 2026-12-14: ArUco 20-22 on bin floor, PnP per marker (K fix-k3 133 ảnh, cam thẳng đứng); 3 centres aligned to URDF bin layout (interior 294 mm, floor z 0.003); spacing 230 mm (user) => marker size 44.0 mm implied; depth check: marker21 PnP 0.802 m vs depth 0.790 m. Optical tilt 2.35 deg (floor normal 0.75 deg). depth_correction NOT refit.'
+date: '2026-12-14'

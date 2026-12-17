@@ -1,0 +1,13 @@
+parent: world
+child: camera_link
+xyz:
+- -0.0363
+- -0.1849
+- 0.7909
+xyzw:
+- -0.693572
+- 0.03089
+- 0.719629
+- -0.011737
+method: 'ESTIMATE 2026-12-14 (cam thẳng xuống, cao ~0.79 m; xyzw sửa 2026-12-14: R_world<-link = R_world<-optical · R_link<-optical^T, đã kiểm tf2_echo: trục quang xuống): ArUco 20/21/22 (sau khi user xoay marker, đều thẳng theo khung), PnP từng marker (46 mm, K cũ 11-25 fx 591), căn 3 tâm vào layout bin (interior 294 mm, L 230 mm, floor z 0.003); residual 3.6-5.7 mm; khoảng cách tâm PnP 238.8/234.1 mm (không khớp đúng 230); optical nghiêng 4.05 deg; chiều cao khớp depth sàn 0.781-0.794 m. depth_correction refit cùng ngày.'
+date: '2026-12-14'

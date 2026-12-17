@@ -1,0 +1,356 @@
+{
+ "J1": {
+  "model": "42D",
+  "addr": 1,
+  "config": {
+   "mode": 4,
+   "ma": 1600,
+   "hold": 4,
+   "mstep": 16,
+   "en": 0,
+   "dir": 0,
+   "autosdd": 0,
+   "protect": 0,
+   "mplyer": 1,
+   "respond": 1,
+   "active": 0,
+   "modbus": 0,
+   "keylock": 0,
+   "hmtrig": 1,
+   "hmdir": 1,
+   "hmspeed": 180,
+   "endlimit": 0,
+   "retvalue": 8192,
+   "hmmode": 0,
+   "hmma": 400,
+   "remap": 0,
+   "zmode": 0,
+   "zspeed": 2,
+   "zdir": 0,
+   "group": 0,
+   "addr": 1,
+   "baud": 6
+  },
+  "status": {
+   "run": 1,
+   "encoder": 594196,
+   "rpm": 0,
+   "pulses": 116056,
+   "io": 0,
+   "raw": -271112,
+   "error": -97,
+   "en": 1,
+   "zero": 2,
+   "protected": 0
+  },
+  "gains": {
+   "96": {
+    "kp": 220,
+    "ki": 100,
+    "kd": 270,
+    "kv": 320
+   },
+   "97": {
+    "kp": 200,
+    "ki": 80,
+    "kd": 250,
+    "kv": 300
+   }
+  }
+ },
+ "J2": {
+  "model": "57D",
+  "addr": 2,
+  "config": {
+   "mode": 4,
+   "ma": 2800,
+   "hold": 8,
+   "mstep": 16,
+   "en": 0,
+   "dir": 0,
+   "autosdd": 0,
+   "protect": 0,
+   "mplyer": 1,
+   "respond": 1,
+   "active": 0,
+   "modbus": 0,
+   "keylock": 0,
+   "hmtrig": 1,
+   "hmdir": 1,
+   "hmspeed": 30,
+   "endlimit": 0,
+   "retvalue": 8192,
+   "hmmode": 0,
+   "hmma": 800,
+   "remap": 0,
+   "zmode": 0,
+   "zspeed": 2,
+   "zdir": 0,
+   "group": 0,
+   "addr": 2,
+   "baud": 6
+  },
+  "status": {
+   "run": 1,
+   "encoder": 48485,
+   "rpm": 0,
+   "pulses": 9468,
+   "io": 14,
+   "raw": 2700,
+   "error": -45,
+   "en": 1,
+   "zero": 2,
+   "protected": 0
+  },
+  "gains": {
+   "96": {
+    "kp": 220,
+    "ki": 100,
+    "kd": 270,
+    "kv": 320
+   },
+   "97": {
+    "kp": 200,
+    "ki": 80,
+    "kd": 250,
+    "kv": 300
+   }
+  }
+ },
+ "J3": {
+  "model": "42D",
+  "addr": 3,
+  "config": {
+   "mode": 4,
+   "ma": 1600,
+   "hold": 4,
+   "mstep": 16,
+   "en": 0,
+   "dir": 0,
+   "autosdd": 0,
+   "protect": 0,
+   "mplyer": 1,
+   "respond": 1,
+   "active": 0,
+   "modbus": 0,
+   "keylock": 0,
+   "hmtrig": 1,
+   "hmdir": 0,
+   "hmspeed": 60,
+   "endlimit": 0,
+   "retvalue": 8192,
+   "hmmode": 0,
+   "hmma": 400,
+   "remap": 0,
+   "zmode": 0,
+   "zspeed": 2,
+   "zdir": 0,
+   "group": 0,
+   "addr": 3,
+   "baud": 6
+  },
+  "status": {
+   "run": 1,
+   "encoder": -52618,
+   "rpm": 0,
+   "pulses": -10275,
+   "io": 0,
+   "raw": -15001,
+   "error": 8,
+   "en": 1,
+   "zero": 2,
+   "protected": 0
+  },
+  "gains": {
+   "96": {
+    "kp": 220,
+    "ki": 100,
+    "kd": 270,
+    "kv": 320
+   },
+   "97": {
+    "kp": 200,
+    "ki": 80,
+    "kd": 250,
+    "kv": 300
+   }
+  }
+ },
+ "J4": {
+  "model": "28D",
+  "addr": 4,
+  "config": {
+   "mode": 5,
+   "ma": 600,
+   "hold": 4,
+   "mstep": 16,
+   "en": 0,
+   "dir": 0,
+   "autosdd": 0,
+   "protect": 0,
+   "mplyer": 1,
+   "respond": 1,
+   "active": 0,
+   "modbus": 0,
+   "keylock": 0,
+   "hmtrig": 1,
+   "hmdir": 1,
+   "hmspeed": 240,
+   "endlimit": 0,
+   "retvalue": 8192,
+   "hmmode": 0,
+   "hmma": 200,
+   "remap": 0,
+   "zmode": 0,
+   "zspeed": 2,
+   "zdir": 0,
+   "group": 0,
+   "addr": 4,
+   "baud": 6
+  },
+  "status": {
+   "run": 1,
+   "encoder": 468972,
+   "rpm": 0,
+   "pulses": 91592,
+   "io": 0,
+   "raw": -4650,
+   "error": 2,
+   "en": 1,
+   "zero": 2,
+   "protected": 0
+  },
+  "gains": {
+   "96": {
+    "kp": 220,
+    "ki": 100,
+    "kd": 270,
+    "kv": 320
+   },
+   "97": {
+    "kp": 200,
+    "ki": 80,
+    "kd": 250,
+    "kv": 300
+   }
+  }
+ },
+ "J5": {
+  "model": "42D",
+  "addr": 5,
+  "config": {
+   "mode": 4,
+   "ma": 1500,
+   "hold": 4,
+   "mstep": 16,
+   "en": 0,
+   "dir": 0,
+   "autosdd": 0,
+   "protect": 0,
+   "mplyer": 1,
+   "respond": 1,
+   "active": 0,
+   "modbus": 0,
+   "keylock": 0,
+   "hmtrig": 1,
+   "hmdir": 1,
+   "hmspeed": 60,
+   "endlimit": 0,
+   "retvalue": 8192,
+   "hmmode": 0,
+   "hmma": 400,
+   "remap": 0,
+   "zmode": 0,
+   "zspeed": 2,
+   "zdir": 0,
+   "group": 0,
+   "addr": 5,
+   "baud": 6
+  },
+  "status": {
+   "run": 1,
+   "encoder": 44772,
+   "rpm": 0,
+   "pulses": 8744,
+   "io": 0,
+   "raw": 8218,
+   "error": 36,
+   "en": 1,
+   "zero": 2,
+   "protected": 0
+  },
+  "gains": {
+   "96": {
+    "kp": 220,
+    "ki": 100,
+    "kd": 270,
+    "kv": 320
+   },
+   "97": {
+    "kp": 200,
+    "ki": 80,
+    "kd": 250,
+    "kv": 300
+   }
+  }
+ },
+ "J6": {
+  "model": "35D",
+  "addr": 6,
+  "config": {
+   "mode": 4,
+   "ma": 800,
+   "hold": 4,
+   "mstep": 16,
+   "en": 0,
+   "dir": 0,
+   "autosdd": 0,
+   "protect": 0,
+   "mplyer": 1,
+   "respond": 1,
+   "active": 0,
+   "modbus": 0,
+   "keylock": 0,
+   "hmtrig": 1,
+   "hmdir": 1,
+   "hmspeed": 60,
+   "endlimit": 0,
+   "retvalue": 8192,
+   "hmmode": 0,
+   "hmma": 200,
+   "remap": 0,
+   "zmode": 0,
+   "zspeed": 2,
+   "zdir": 0,
+   "group": 0,
+   "addr": 6,
+   "baud": 6
+  },
+  "status": {
+   "run": 1,
+   "encoder": 114687,
+   "rpm": 0,
+   "pulses": 22400,
+   "io": 0,
+   "raw": -26991,
+   "error": -44,
+   "en": 1,
+   "zero": 2,
+   "protected": 0
+  },
+  "gains": {
+   "96": {
+    "kp": 220,
+    "ki": 100,
+    "kd": 270,
+    "kv": 320
+   },
+   "97": {
+    "kp": 200,
+    "ki": 80,
+    "kd": 250,
+    "kv": 300
+   }
+  }
+ }
+}

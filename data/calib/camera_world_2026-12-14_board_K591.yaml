@@ -1,0 +1,13 @@
+parent: world
+child: camera_link
+xyz:
+- -0.0910
+- -0.2427
+- 0.7775
+xyzw:
+- 0.718685
+- -0.005827
+- -0.695234
+- -0.010335
+method: 'ESTIMATE 2026-12-14 (sau xoay bảng): mặt phẳng ChArUco đặt phẳng trên sàn bin (24 góc, reprojection 0.19 px) cho pháp tuyến sàn và chiều cao 0.7775 m; yaw và XY từ marker 21/22 (layout L 230 mm, inset 32 mm) với pháp tuyến và chiều cao cố định (residual < 2 mm); K cũ fx 591; nghiêng 1.9 deg (xuống dưới ảnh). Marker 20 không thấy khi đo. Thay TF nghiêng 4.05 deg (marker lệch, xem log 12-14).'
+date: '2026-12-14'
