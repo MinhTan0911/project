@@ -298,6 +298,14 @@ void System::worker() {
       return;
     }
     mks = std::make_unique<MksBus>(*port, mks_joints_);
+    const auto &params = info_.hardware_parameters;
+    const auto stream = params.find("stream"); // serial (default, Respond on) | pipelined (Respond off after homing)
+    if (stream != params.end() && stream->second != "serial" && stream->second != "pipelined") {
+      RCLCPP_ERROR(get_logger(), "hardware param stream must be serial or pipelined");
+      fail(Fault::driver);
+      return;
+    }
+    mks->set_pipelined(stream != params.end() && stream->second == "pipelined");
     std::string why = mks->check_config();
     if (why.empty())
       why = mks->home(home_order_, [this] { return run_.load(); },
@@ -368,8 +376,8 @@ void System::worker() {
     s.stopped = f.payload[95];
     for (size_t i = 0; i < joints; ++i) {
       const auto p = &f.payload[15 * i];
-      Sample current{get_double(p), u32(p + 8),
-                     uint16_t(p[12] | uint16_t(p[13]) << 8), p[14] != 0};
+      Sample current{get_double(p), u32(p + 8), uint16_t(p[12] | uint16_t(p[13]) << 8), p[14] != 0,
+                     u32(&f.payload[us_stamp_offset + 4 * i])};
       s.age[i] = uint32_t(device_time - current.stamp);
       s.driver_fault[i] = current.fault;
       s.valid[i] = current.valid && !current.fault && s.age[i] <= sample_fresh_ms &&
@@ -381,10 +389,12 @@ void System::worker() {
       }
       try {
         s.position[i] = conversion_[i].joint(current.encoder);
-        if (previous[i].valid && current.stamp != previous[i].stamp)
-          velocities[i] =
-              (s.position[i] - conversion_[i].joint(previous[i].encoder)) /
-              (uint32_t(current.stamp - previous[i].stamp) * 0.001);
+        // us stamps when both samples carry them (MKS); ms otherwise (mock)
+        const bool us = current.stamp_us != 0 && previous[i].stamp_us != 0;
+        const double dt = us ? uint32_t(current.stamp_us - previous[i].stamp_us) * 1e-6
+                             : uint32_t(current.stamp - previous[i].stamp) * 1e-3;
+        if (previous[i].valid && dt > 0)
+          velocities[i] = (s.position[i] - conversion_[i].joint(previous[i].encoder)) / dt;
         s.velocity[i] = velocities[i];
         previous[i] = current;
       } catch (const std::exception &) {
@@ -535,7 +545,8 @@ void System::worker() {
                      mks->target(i));
       }
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    // 200 us, not 1 ms: a 1 ms sleep let the reply parse lag 1-2 ms (jitter on a ~40 ms sample gap).
+    std::this_thread::sleep_for(std::chrono::microseconds(200));
   }
   Frame stop;
   stop.type = Type::stop;

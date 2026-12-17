@@ -1,5 +1,8 @@
-# Planning limits for mock and the MKS robot: 30 deg/s, 15 deg/s^2 (same as the old project).
-# No jerk limit: MoveIt 2.12 AddRuckigTrajectorySmoothing keeps the TOTG +-15 deg/s^2 steps and only
+# Planning limits for mock and the MKS robot: 15 deg/s (2026-12-15, user), 10 deg/s^2 (2026-12-14, user).
+# Velocity: at 30 deg/s only moves > 90 deg had a constant-speed part (v^2/a), at 15 deg/s moves > 22.5 deg.
+# Acceleration: 15 -> 7.5 deg/s^2 on 2026-12-13 did not reduce the measured MKS speed ripple (SR_vFOC
+# driver), it only made moves slower.
+# No jerk limit: MoveIt 2.12 AddRuckigTrajectorySmoothing keeps the TOTG steps and only
 # stretches failing segments (mock 2026-12-09: a 0.03 s end segment became 2.1 s, 331 deg/s^2 spline spikes).
 # You can confirm parameters are loaded despite warning, by:
 # ros2 param get /move_group robot_description_planning.joint_limits.joint_1.max_deceleration
@@ -9,46 +12,46 @@
       joint_limits:
         $(var tf_prefix)joint_1:
           has_acceleration_limits: true
-          max_acceleration: 0.2618 # 15 deg/s^2
+          max_acceleration: 0.1745 # 10 deg/s^2
           has_deceleration_limits: true
-          max_deceleration: -0.2618 # 15 deg/s^2
+          max_deceleration: -0.1745 # 10 deg/s^2
           has_velocity_limits: true
-          max_velocity: 0.5236 # 30 deg/s
+          max_velocity: 0.2618 # 15 deg/s
         $(var tf_prefix)joint_2:
           has_acceleration_limits: true
-          max_acceleration: 0.2618 # 15 deg/s^2
+          max_acceleration: 0.1745 # 10 deg/s^2
           has_deceleration_limits: true
-          max_deceleration: -0.2618 # 15 deg/s^2
+          max_deceleration: -0.1745 # 10 deg/s^2
           has_velocity_limits: true
-          max_velocity: 0.5236 # 30 deg/s
+          max_velocity: 0.2618 # 15 deg/s
         $(var tf_prefix)joint_3:
           has_acceleration_limits: true
-          max_acceleration: 0.2618 # 15 deg/s^2
+          max_acceleration: 0.1745 # 10 deg/s^2
           has_deceleration_limits: true
-          max_deceleration: -0.2618 # 15 deg/s^2
+          max_deceleration: -0.1745 # 10 deg/s^2
           has_velocity_limits: true
-          max_velocity: 0.5236 # 30 deg/s
+          max_velocity: 0.2618 # 15 deg/s
         $(var tf_prefix)joint_4:
           has_acceleration_limits: true
-          max_acceleration: 0.2618 # 15 deg/s^2
+          max_acceleration: 0.1745 # 10 deg/s^2
           has_deceleration_limits: true
-          max_deceleration: -0.2618 # 15 deg/s^2
+          max_deceleration: -0.1745 # 10 deg/s^2
           has_velocity_limits: true
-          max_velocity: 0.5236 # 30 deg/s
+          max_velocity: 0.2618 # 15 deg/s
         $(var tf_prefix)joint_5:
           has_acceleration_limits: true
-          max_acceleration: 0.2618 # 15 deg/s^2
+          max_acceleration: 0.1745 # 10 deg/s^2
           has_deceleration_limits: true
-          max_deceleration: -0.2618 # 15 deg/s^2
+          max_deceleration: -0.1745 # 10 deg/s^2
           has_velocity_limits: true
-          max_velocity: 0.5236 # 30 deg/s
+          max_velocity: 0.2618 # 15 deg/s
         $(var tf_prefix)joint_6:
           has_acceleration_limits: true
-          max_acceleration: 0.2618 # 15 deg/s^2
+          max_acceleration: 0.1745 # 10 deg/s^2
           has_deceleration_limits: true
-          max_deceleration: -0.2618 # 15 deg/s^2
+          max_deceleration: -0.1745 # 10 deg/s^2
           has_velocity_limits: true
-          max_velocity: 0.5236 # 30 deg/s
+          max_velocity: 0.2618 # 15 deg/s
       cartesian_limits:
         max_trans_vel: 0.05 # m/s
         max_trans_acc: 0.01 # m/s^2

@@ -4,19 +4,22 @@ mesh_dir: ar4_mk5
 # switch J2 -35.5, J3 +60.2, J4 -184 (ar4_hardware/config/mks_mk3.yaml, 3rd pass; J4 -188 then -4 deg 2026-11-30); limit = switch +-2 deg, the far
 # end = switch + Annin travel (J2 132, J3 141, J4 360 deg), clipped to Annin's value.
 # J5 switch -97.25 (2026-12-09): limit = switch, far end mirrored (+-97.25) so the J4 [-90, 90] wrist rule loses no pose.
+# J5 switch -100 (2026-12-11, user protractor): limits kept +-97.25 (2.75 deg inside the switch, still symmetric).
+# J5 switch -102 (2026-12-17, user protractor): limits +-99.25 (same 2.75 deg inside the switch, symmetric).
+# J2 switch -33.8 (2026-12-17, upper arm vertical read -1.66 deg): limit min -31.8 (switch + 2), max 90 kept.
 
 j1_limit_min: !degrees -170
-j2_limit_min: !degrees -33.5
+j2_limit_min: !degrees -31.8
 j3_limit_min: !degrees -80.8
 j4_limit_min: !degrees -182
-j5_limit_min: !degrees -97.25
+j5_limit_min: !degrees -99.25
 j6_limit_min: !degrees -180
 
 j1_limit_max: !degrees 170
 j2_limit_max: !degrees 90
 j3_limit_max: !degrees 58.2
 j4_limit_max: !degrees 176
-j5_limit_max: !degrees 97.25
+j5_limit_max: !degrees 99.25
 j6_limit_max: !degrees 180
 
 l6_length: 0.041

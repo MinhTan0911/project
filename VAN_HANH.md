@@ -43,7 +43,9 @@ J1/J3/J5 Servo42D, J2 Servo57D, J4 Servo28D, J6 Servo35D. Manual: `src/ar4_hardw
 
 | Tham số | Giá trị | Ghi chú |
 |---|---|---|
-| Mode | **SR_vFOC** | chế độ nhận lệnh qua RS485 (CR_* là xung, không dùng) |
+| Mode | J1, J2, J3, J5, J6: **SR_CLOSE**; J4: **SR_vFOC** (từ 2026-12-15; code nhận cả hai ở mọi khớp) | lệnh qua RS485, vòng kín encoder (CR_* là xung, SR_OPEN không có vòng encoder: bị từ chối). CLOSE êm hơn (gợn tốc độ giảm 1.4–4.8×) nhưng motor chạy **liên tục** ở Ma và giữ ở Hold ⇒ nóng hơn: Ma phải ≤ dòng định mức trên nhãn motor |
+| MStep | **16** | 1 đơn vị tốc độ = 1 rpm. Code nhận cả 128 (1/8 rpm, tự quy đổi) nhưng **chưa kiểm trên driver thật**; đổi thì phải nhân HmSpeed ×8. Đừng đổi riêng MStep |
+| HmSpeed | 180/30/60/240/60/60 (J1…J6) | lớn hơn `max_rpm` ⇒ từ chối |
 | UartBaud | 115200 | |
 | UartAddr | 1..6 | đúng J1..J6 |
 | Respond | on | |
@@ -270,9 +272,24 @@ Xong (a)(b)(c): **tắt + chạy lại `pipeline.launch.py`** (và launch robot 
 - **Chỉ dùng plugin `moveit2_calibration`** (quy định 2026-12-09, không viết script hand-eye mới): chạy cạnh launch robot (mục 3.2)
   `ros2 launch annin_ar4_moveit_config handeye_rviz.launch.py` (RViz thứ 2, panel HandEye, eye-to-hand, ChArUco 7×5 trên mặt bích).
   Nút Plan/Execute của GUI **chạy robot** ⇒ chỉ dùng khi được phép. Solver nên dùng: Park1994.
-- Các lần 11-27, 11-30, 12-09 đều **không đạt** (closure ≥ 14 mm / 4.8°, ngưỡng ≤ 12 mm / 3°; lỗi FK do khe hở/zero J5) ⇒ chưa thay TF.
+- Các lần 11-27, 11-30, 12-09, 12-11 đều **không đạt** (closure ≥ 14 mm / 4.8°, ngưỡng ≤ 12 mm / 3°; lỗi FK do khe hở/zero J5) ⇒ chưa thay TF.
+- "Reprojection error: X m, Y rad" = RMS sai số AX=XB (dịch, quay). Bản upstream in **đảo** nhãn; đã sửa 12-11 (`handeye_solver_base.h`, có trong `patches/moveit2_calibration.patch`) — log/ảnh trước 12-11 phải đọc X là rad, Y là m. Khi panel đã publish kết quả, `camera_color_optical_frame` có 2 parent (driver + plugin) ⇒ đóng RViz hand-eye trước khi chạy perception.
 - TF cam đang dùng là `camera_world.yaml` (mục 7.3a), không phải hand-eye. Kết quả plugin ra frame **optical**;
   `pipeline.launch.py` chỉ nhận `child: camera_link` ⇒ phải đổi frame trước khi thay `camera_world.yaml`.
+
+
+### 7.5 Đo sai số gắp bằng ArUco 30–33 (thay cho hand-eye)
+
+- Marker DICT_4X4_50 ID 30–33, cạnh viền đen 46 mm (bản in 92 %), đặt phẳng trong thùng, cách thành ≥ 60 mm. **Tháo bảng ChArUco khỏi mặt bích.**
+- Cần: launch robot đã homing (mục 3.2) + cam (mục 5). Script tính vị trí marker trong world bằng `camera_world.yaml`, đưa mặt bích (`ee_link`) hướng xuống tới cao 80 mm (`--height-mm`, 12-11 nâng từ 30) trên tâm marker (PTP tới trên miệng thùng → LIN thẳng xuống → LIN lên; tốc độ 10 % = 1,5 °/s từ 2026-12-15, 90° mất ~1 phút; `--speed` tối đa 0.3). Mỗi chuyển động chờ Enter.
+  ```bash
+  python3 scripts/aruco_touch.py --plan-only   # chỉ nhận marker + IK + lập kế hoạch, robot KHÔNG chạy
+  python3 scripts/aruco_touch.py               # chạy thật: đo lệch tâm mặt bích ↔ tâm marker bằng thước
+  python3 scripts/aruco_touch.py --roi         # xem ROI thùng + marker trên ảnh đã undistort (không cần robot)
+  ```
+- Marker gần phía robot (y > ~−0.27): đường thẳng đi qua điểm kỳ dị cổ tay (J5 = 0) ⇒ script tự dùng PTP (mặt bích vẫn hướng xuống, đường cong ngang ~3 cm).
+- `--roi`: xanh lá = `roi_poly_px` (kéo góc, `s` ghi vào `pipeline.yaml`, `r` đọc lại, `q` thoát; chạy lại pipeline mới có hiệu lực), vàng/cam = `bin_crop_m` ở đáy/miệng qua `camera_world.yaml`, marker xanh lơ/đỏ = trong/ngoài ROI kèm xyz world. Đặt marker sát 4 góc đáy trong để so.
+- Đọc kết quả: lệch ≤ 3 mm ⇒ đủ cho gắp; lệch đều một hướng ⇒ bù hằng; lệch lung tung ⇒ căng đai J5.
 
 ---
 

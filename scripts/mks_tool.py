@@ -11,12 +11,14 @@ import os
 import queue
 import termios
 import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from mks_rs485 import (AXES, COUNTS_PER_REV, MAX_MA, PARAMS, RUN_STATE, WRITE_ONLY, Bus, FakeSerial,
                        MksError, be, speed_bytes)
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROWS = [(k, label, cmd, ch) for k, label, _, _, cmd, ch in PARAMS] + list(WRITE_ONLY)
 COLORS = {"": "white", "changed": "#fff3a0", "ok": "#c8f0c8", "err": "#f5b5b5"}
 SMALL = ("", 9)
@@ -38,7 +40,8 @@ class App:
         self.root, self.mock, self.bus = root, mock, None
         self.addrs = [a for _, _, a in AXES]
         self.jobs, self.ui = queue.Queue(), queue.Queue()
-        self.live, self.armed = tk.BooleanVar(), tk.BooleanVar()
+        self.live, self.armed, self.logcsv = tk.BooleanVar(), tk.BooleanVar(), tk.BooleanVar()
+        self.logf = None  # Live-status CSV while Log CSV is ticked
         self.cells = {}   # (key, col) -> [StringVar, widget, original int or None]
         self.status = {}  # col -> StringVar
         style = ttk.Style(root)
@@ -73,7 +76,8 @@ class App:
                   ttk.Button(top, text="Write changed", command=self.write_changed),
                   ttk.Button(top, text="Save…", command=self.save),
                   ttk.Button(top, text="Load…", command=self.load),
-                  ttk.Checkbutton(top, text="Live status", variable=self.live)):
+                  ttk.Checkbutton(top, text="Live status", variable=self.live),
+                  ttk.Checkbutton(top, text="Log CSV", variable=self.logcsv)):
             w.pack(side="left", padx=2)
         ttk.Button(top, text="STOP ALL", style="Stop.TButton", command=self.stop_all).pack(side="right", padx=4)
 
@@ -156,7 +160,7 @@ class App:
     def _worker(self):
         while True:
             try:
-                job = self.jobs.get(timeout=0.2)
+                job = self.jobs.get(timeout=0.002 if self.logf else 0.2)  # logging: poll back-to-back
             except queue.Empty:
                 if self.live.get() and self.bus:
                     self._poll()
@@ -166,13 +170,30 @@ class App:
             except (MksError, OSError, termios.error) as e:  # termios.error: USB unplugged mid-request (not an OSError)
                 self.log(f"ERROR {e}")
 
+    def _log_file(self):
+        """Open/close data/motion/<date>/mks_<time>.csv with the Log CSV box: every Live-status read.
+        While logging only the Motion axis is polled, back-to-back (all six every 0.2 s is ~260 ms per axis)."""
+        if self.logcsv.get() and not self.logf:
+            path = os.path.join(ROOT, "data", "motion", time.strftime("%Y-%m-%d/mks_%Y-%m-%d_%H%M%S.csv"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            self.logf = open(path, "w", buffering=1)
+            self.logf.write("t,joint,encoder_motor_deg,rpm\n")
+            self.log(f"logging live status to {path}")
+        elif not self.logcsv.get() and self.logf:
+            self.logf.close()
+            self.logf = None
+
     def _poll(self):
-        for c, addr in enumerate(self.addrs):
+        self._log_file()
+        for c in [self.m_axis.current()] if self.logf else range(len(self.addrs)):
+            addr = self.addrs[c]
             try:
                 s = self.bus.read_status(addr)
             except (MksError, OSError, termios.error):
                 self.post(lambda c=c: self.status[c].set("NO REPLY"))
                 continue
+            if self.logf:
+                self.logf.write(f"{time.monotonic():.4f},{AXES[c][0]},{s['encoder'] * 360 / COUNTS_PER_REV:.3f},{s['rpm']}\n")
             text = (f"{RUN_STATE.get(s['run'], s['run'])}  en={s['en']} prot={s['protected']}\n"
                     f"{s['encoder'] * 360 / COUNTS_PER_REV:9.2f}° {s['rpm']:5d} rpm\n"
                     f"err {s['error'] * 360 / 51200:.2f}°  io {s['io']:04b}")

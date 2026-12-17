@@ -1,8 +1,16 @@
 # Real MKS backend (backend:=mks) for the AR4 mk3. Loaded by urdf/ar4_mks.urdf.xacro.
 # PC drives the RS485 bus through the Teensy safety passthrough (tests/mks_passthrough).
-# Drivers must be: Mode SR_vFOC, Respond on, Active OFF, Hm_Mode limit sw, EndLimit off
+# Drivers must be: Mode SR_CLOSE (4) or SR_vFOC (5) (user 2026-12-15: J1 J2 J3 J5 J6 CLOSE, J4 vFOC), MStep 16/32/64 or 128, Respond on (off after homing when stream: pipelined), Active OFF, Hm_Mode limit sw, EndLimit off
 # (checked before homing; Active on would put unsolicited reports on the shared bus).
+# MStep 128 (not yet tried on a real driver): a speed unit is 1/8 rpm instead of 1 rpm (manual V1.0.9 9.1). The code
+# converts F5 speed and acc itself; the driver's HmSpeed must be written x8. J1: SR_CLOSE may then top out at
+# 1500 units = 187 rpm, and 15 deg/s needs 192.
 port: /dev/ttyACM0
+# stream: serial (default; one F5 reply awaited per setpoint, Respond on) | pipelined (Respond off after
+# homing: setpoints written without waiting). The code never turns Respond back on: the drivers stay Respond
+# off after a pipelined session, and check_config then refuses them until Respond=1 is set again
+# (0x8C respon=1 active=0, e.g. mks_rs485.py or the GUI). pipelined has not run on the robot yet.
+stream: serial
 home_order: "123456"  # 0x91 go home, then back off 3 deg. A joint left out is skipped (reported at 0, no motor). J6 added back 2026-11-27
 joints:
   # ratio: motor turns per joint turn, Annin AR4 step sheet (user screenshot 2026-11-10):
@@ -24,6 +32,11 @@ joints:
   #   ChArUco pairs: ratio error or slack, not separated yet (ratio kept).
   #   J5 2026-12-09 (user inclinometer at 0, flange vs vertical, nose down: rest 9, pushed up 0.5, down 15 deg;
   #   hand-eye fit +9.0): slack midpoint d = -7.75 -> J5 -105 + 7.75 = -97.25 (limits +-97.25, symmetric).
+  #   J5 2026-12-11 (user protractor, real 0 -> switch = 100 deg): J5 -100; limits kept +-97.25 (back-off ends at -97.0).
+  #   J5 2026-12-17 (user protractor, MKS GoHome = at the switch: 102 deg): J5 -102; limits +-99.25 (back-off ends at -99.0).
+  #   J2 2026-12-11: upper arm leaned 7 deg forward at 0 (ArUco hover: flange 41 mm low, 15 mm towards the base);
+  #   the user fixed it mechanically, so J2 stays -35.5 (a -28.5 config was tried and reverted the same day).
+  #   J2 2026-12-17: user jogged J2 until the upper arm stood truly vertical, it read -1.66 deg -> -35.5 + 1.7 = -33.8.
   #   Verify each joint direction against RViz before trusting planned motion.
   # sign: 0 = measure the direction while homing (needs >= 1/4 motor turn of clean travel, refuses a
   #   joint on its switch). +-1 = known: the driver may back off a closed switch and a joint may start
@@ -34,20 +47,22 @@ joints:
   # home_timeout_s: backstop only (a stall/hard stop is detected in < 1 s). ~1.5 x full travel at the
   #   drivers' HmSpeed read 2026-11-10 (30/60/30/30/10/60 rpm; user set 180/30/60/240/60/60 on 2026-11-12,
   #   timeouts kept: generous at the faster speeds): range_deg/360*ratio/HmSpeed*60.
-  #   Recompute if HmSpeed changes.
-  # max_rpm: >= 1.3 x MoveIt max joint speed (30 deg/s) x ratio x 60/360, so JTC can track.
+  #   Recompute if HmSpeed changes. HmSpeed above max_rpm is refused (e.g. left x8 after MStep 128 -> 16).
+  # max_rpm: >= 1.3 x 30 deg/s x ratio x 60/360, so JTC can track (MoveIt plans at 15 deg/s since 2026-12-15).
   # follow_deg: max joint-angle gap between the latest setpoint and the encoder while streaming;
   #   above it the joint latches fault "following" and every axis stops (stall/collision/overload).
   #   First-run value, NOT tuned: lower it once real tracking lag is measured.
-  # acc: 250 (2026-11-12: 200 lagged 5 deg, 230 ran ahead with the old v^2/2A lead). Since 2026-11-13 the
+  # acc: 150 (2026-12-13 trial 2, SR_vFOC still gai at 180; 150 = 189 rpm/s, ~1.5x J1 planned accel 128 rpm/s at 10 deg/s^2 (MoveIt since 2026-12-14; 96 at 7.5); 180 = 263, 220 = 556, 250 = 3300 rpm/s). Older: 220 = 556 rpm/s, still
+  #   ~3x the planned max motor accel of J1 (192 rpm/s = 15 deg/s^2 x 76.8); not yet measured on the robot).
+  #   Older: 250 (2026-11-12: 200 lagged 5 deg, 230 ran ahead with the old v^2/2A lead). Since 2026-11-13 the
   #   streamed F5 target leads the command by v * lead_s (0.15 s, MksBus). F5 brakes to stop at its target, so
   #   braking time + time to the next F5 of that axis (~70 ms) must stay < lead_s, else the stop-restart
   #   shake returns: max_rpm * (256 - acc) * 25 us <= ~0.08 s. J1 500 rpm @250: 0.075 s (tight); J6 100 rpm
   #   @250: 0.015 s (raised from 200 = 0.14 s on 2026-11-27 when J6 joined streaming). zero_rpm (back-off speed): conservative first-run values, NOT tuned (acc: +1 rpm per (256-acc)*50 us).
   #   J2 zero_rpm 100 -> 30 (2026-12-09, user: J2 jerked while homing): 3 deg back-off = 90 deg motor in ~0.5 s.
-  joint_1: {addr: 1, ratio: 76.8, home_deg: -170.0, sign: 1, max_rpm: 500, acc: 250, home_timeout_s: 220, zero_rpm: 100, follow_deg: 5.0}
-  joint_2: {addr: 2, ratio: 30.0, home_deg: -35.5, sign: 1, max_rpm: 200, acc: 250, home_timeout_s: 35, zero_rpm: 30, follow_deg: 5.0}
-  joint_3: {addr: 3, ratio: 19.2, home_deg: 60.2, sign: 1, max_rpm: 150, acc: 250, home_timeout_s: 25, zero_rpm: 100, follow_deg: 5.0}
-  joint_4: {addr: 4, ratio: 56.0, home_deg: -184.0, sign: 1, max_rpm: 400, acc: 250, home_timeout_s: 170, zero_rpm: 100, follow_deg: 5.0}
-  joint_5: {addr: 5, ratio: 9.837111997, home_deg: -97.25, sign: 1, max_rpm: 100, acc: 250, home_timeout_s: 55, zero_rpm: 60, follow_deg: 5.0}
-  joint_6: {addr: 6, ratio: 14.0, home_deg: 180.0, sign: -1, max_rpm: 100, acc: 250, home_timeout_s: 25, zero_rpm: 100, follow_deg: 5.0}
+  joint_1: {addr: 1, ratio: 76.8, home_deg: -170.0, sign: 1, max_rpm: 500, acc: 150, home_timeout_s: 220, zero_rpm: 100, follow_deg: 5.0}
+  joint_2: {addr: 2, ratio: 30.0, home_deg: -33.8, sign: 1, max_rpm: 200, acc: 150, home_timeout_s: 35, zero_rpm: 30, follow_deg: 5.0}
+  joint_3: {addr: 3, ratio: 19.2, home_deg: 60.2, sign: 1, max_rpm: 150, acc: 150, home_timeout_s: 25, zero_rpm: 100, follow_deg: 5.0}
+  joint_4: {addr: 4, ratio: 56.0, home_deg: -184.0, sign: 1, max_rpm: 400, acc: 150, home_timeout_s: 170, zero_rpm: 100, follow_deg: 5.0}
+  joint_5: {addr: 5, ratio: 9.837111997, home_deg: -102.0, sign: 1, max_rpm: 100, acc: 150, home_timeout_s: 55, zero_rpm: 60, follow_deg: 5.0}
+  joint_6: {addr: 6, ratio: 14.0, home_deg: 180.0, sign: -1, max_rpm: 100, acc: 150, home_timeout_s: 25, zero_rpm: 100, follow_deg: 5.0}

@@ -16,6 +16,10 @@ from sensor_msgs.msg import JointState
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from std_msgs.msg import String
 
+# This test moves every joint through the robot's own topic names. 2026-12-15: run on the default domain, it met a
+# live robot launch and tripped it. The nodes started below inherit this domain.
+os.environ['ROS_DOMAIN_ID'] = '77'
+
 
 def generate_test_description():
     share = Path(get_package_share_directory('ar4_hardware'))

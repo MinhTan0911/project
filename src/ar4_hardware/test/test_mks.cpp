@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <deque>
 #include <map>
+#include <set>
 
 using namespace ar4;
 using Bytes = std::vector<uint8_t>;
@@ -52,11 +53,13 @@ struct FakeAxis {
   uint32_t zero_delay_ms{0}, at_switch_ms{0}; // driver zeroes the axis this long after stopping on the switch
   Bytes config = Bytes(mks::config_len, 0);
   bool releases{false}; // switch opens again shortly after the stop (joint resting on its edge)
+  double wobble{0};     // the encoder reads up to +- this many counts off, 3 Hz (vFOC wobble, encoder nonlinearity)
   bool on_switch() const {
     return has_switch && (pos - switch_at) * approach >= 0 && !(releases && at_switch_ms > 40);
   }
   FakeAxis() {
     config[mks::cfg_mode] = 5;
+    config[mks::cfg_mstep] = 16;
     config[mks::cfg_respond] = 1;
     config[mks::cfg_hmtrig] = 1;
   }
@@ -85,7 +88,7 @@ public:
     if (code == 0x47) {
       data = a.config;
     } else if (code == 0x31) {
-      const auto v = int64_t(std::llround(a.pos));
+      const auto v = int64_t(std::llround(a.pos + a.wobble * std::sin(0.019 * t)));
       for (int i = 5; i >= 0; --i)
         data.push_back(uint8_t(v >> (8 * i)));
     } else if (code == 0xF1) { // 1 stop, 5 homing (also while the driver finishes after the zero)
@@ -107,12 +110,18 @@ public:
         if (rpm == 0)
           a.target = a.pos;
         else
-          a.target = axis, a.rpm = rpm;
+          a.target = axis, a.rpm = a.config[mks::cfg_mstep] == 128 ? rpm / 8.0 : rpm; // manual 9.1
         data = {1};
       }
+    } else if (code == 0x8C) { // respon / active: the reply to this write is still sent
+      a.config[mks::cfg_respond] = f[3];
+      a.config[mks::cfg_active] = f[4];
+      data = {1};
     } else {
       return true;
     }
+    if (code == 0xF5 && !a.config[mks::cfg_respond]) // Respond off: position commands get no reply
+      return true;
     Bytes r{0xFB, f[1], code};
     r.insert(r.end(), data.begin(), data.end());
     r.push_back(mks::checksum(r.data(), r.size()));
@@ -218,6 +227,35 @@ struct Delayed final : Transport {
 };
 } // namespace
 
+TEST(MksBus, ConfigPrecheckAcceptsSerialClosedLoopModesOnly) {
+  // SR_CLOSE (4) and SR_vFOC (5) may be mixed (user 2026-12-15: J1 J2 J3 J5 CLOSE, J4 J6 vFOC).
+  auto f = drivers();
+  for (size_t i : {0, 1, 2, 4})
+    f.ax[i].config[mks::cfg_mode] = 4;
+  MksBus bus(f, joints_cfg());
+  EXPECT_EQ(bus.check_config(), "");
+  for (int mode : {0, 1, 2, 3}) { // pulse modes, and SR_OPEN: no encoder loop
+    f.ax[2].config[mks::cfg_mode] = mode;
+    const auto why = bus.check_config();
+    EXPECT_NE(why.find("J3: Mode must be SR_CLOSE(4) or SR_vFOC(5)"), std::string::npos) << mode << ": " << why;
+  }
+}
+
+TEST(MksCodec, ChooseSpeedRoundsToTheNearestUnit) {
+  // Round, not ceil: 2.4 -> 2 (ceil gave 3). No memory of the last speed sent (no hysteresis).
+  EXPECT_EQ(mks::choose_speed(2.4, 500), 2);
+  EXPECT_EQ(mks::choose_speed(2.6, 500), 3);
+  EXPECT_EQ(mks::choose_speed(0.2, 500), 1);  // never 0 while streaming (0 is the stop frame)
+  EXPECT_EQ(mks::choose_speed(900, 500), 500); // capped at max_rpm
+}
+
+TEST(MksCodec, FinerSpeedUnitsKeepTheAccRamp) {
+  EXPECT_EQ(mks::scale_acc(150, 1), 150);
+  EXPECT_EQ(mks::scale_acc(150, 8), 243); // 106 ticks per rpm -> 13 per 1/8 rpm
+  EXPECT_EQ(mks::scale_acc(255, 8), 255); // fastest ramp: must not wrap to 0, which means no ramp
+  EXPECT_EQ(mks::scale_acc(0, 8), 0);
+}
+
 TEST(MksBus, ConfigPrecheckRejectsActiveReports) {
   auto f = drivers();
   f.ax[3].config[mks::cfg_active] = 1;
@@ -231,6 +269,23 @@ TEST(MksBus, ConfigPrecheckRejectsActiveReports) {
   EXPECT_NE(why6.find("J6: HmTrig must be High"), std::string::npos) << why6;
   EXPECT_TRUE(f.sent.size() <= 4 * joints); // reads only, no motion frames
   EXPECT_EQ(f.stops(), 0u);
+}
+
+TEST(MksBus, ConfigPrecheckRejectsAnUnknownMStepAndTooFastHoming) {
+  auto f = drivers();
+  MksBus bus(f, joints_cfg()); // max_rpm 600
+  f.ax[2].config[mks::cfg_mstep] = 8; // manual 9.1: a speed of 1200 runs 2400 rpm
+  auto why = bus.check_config();
+  EXPECT_NE(why.find("J3: MStep must be 16, 32, 64 or 128"), std::string::npos) << why;
+  f.ax[2].config[mks::cfg_mstep] = 16;
+  // J1 homes at 180 rpm: HmSpeed 1440 at MStep 128. Forgotten after going back to 16, it would home at 1440 rpm.
+  auto &c = f.ax[0].config;
+  c[mks::cfg_hmspeed] = 1440 >> 8, c[mks::cfg_hmspeed + 1] = 1440 & 0xFF;
+  c[mks::cfg_mstep] = 128;
+  EXPECT_EQ(bus.check_config(), "");
+  c[mks::cfg_mstep] = 16;
+  why = bus.check_config();
+  EXPECT_NE(why.find("J1: HmSpeed 1440 rpm is above max_rpm 600"), std::string::npos) << why;
 }
 
 TEST(MksBus, HomingMeasuresSignAndBacksOffTheSwitch) {
@@ -871,6 +926,106 @@ TEST(MksBus, DeceleratingTargetNeverPassesTheStop) {
   EXPECT_LT(beyond, 0.01 * deg) << beyond / deg << " deg: F5 target past the end of the move";
 }
 
+TEST(MksBus, CruiseHoldsTheSpeedWhileTheEncoderWobbles) {
+  // Robot 2026-12-13: in the constant-speed part of a move the F5 rpm followed every small encoder error, so the
+  // joint never ran at a steady speed. 36 counts = 0.8 deg motor, the wobble measured in SR_vFOC.
+  auto f = drivers();
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i) {
+    tgt[i] = f.ax[i].pos;
+    f.ax[i].wobble = 36;
+  }
+  // ramp up 30 cycles, cruise at 140 counts/17 ms (30 rpm), ramp down 30, hold 20
+  auto step = [](int c) { return 140.0 * std::clamp(std::min(c, 180 - c) / 30.0, 0.0, 1.0); };
+  std::array<int, joints> lo, hi{};
+  lo.fill(1000);
+  for (int cycle = 0; cycle < 200; ++cycle) {
+    for (auto &v : tgt)
+      v += step(cycle);
+    ASSERT_TRUE(bus.command(tgt, speed((step(cycle) + step(cycle + 1)) / 2)));
+    const size_t from = f.sent.size();
+    run(f, bus, 17);
+    for (size_t k = from; cycle >= 45 && cycle < 145 && k < f.sent.size(); ++k)
+      if (const auto &fr = f.sent[k]; fr.size() == 11 && fr[2] == 0xF5) {
+        const size_t i = fr[1] - 1u;
+        lo[i] = std::min(lo[i], fr[3] << 8 | fr[4]);
+        hi[i] = std::max(hi[i], fr[3] << 8 | fr[4]);
+      }
+  }
+  for (size_t i = 0; i < joints; ++i) {
+    EXPECT_LE(hi[i] - lo[i], 1) << "J" << i + 1 << " cruised at " << lo[i] << ".." << hi[i] << " rpm"; // F5 rpm is an integer
+    EXPECT_NEAR(f.ax[i].pos, tgt[i], 1.0) << i; // and the stop is still exact
+  }
+}
+
+TEST(MksBus, MStep128HoldsASpeedBetweenTwoWholeRpm) {
+  // Robot 2026-12-15: J6 planned at 5.56 rpm ran at 5 and 6 rpm in turns: at MStep 16 a driver takes whole rpm.
+  // Manual 9.1: at MStep 128 a speed of 1200 runs 150 rpm, and the acc ramp is timed per speed unit.
+  auto f = drivers();
+  for (auto &a : f.ax)
+    a.config[mks::cfg_mstep] = 128;
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.check_config(), "");
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  std::set<int> accs;
+  auto speeds = [&](size_t from) {
+    std::vector<int> v;
+    for (size_t k = from; k < f.sent.size(); ++k)
+      if (const auto &fr = f.sent[k]; fr.size() == 11 && fr[2] == 0xF5) {
+        v.push_back(fr[3] << 8 | fr[4]);
+        accs.insert(fr[5]);
+      }
+    return v;
+  };
+  EXPECT_EQ(speeds(0), std::vector<int>(joints, 2400)); // the back-off still runs at zero_rpm 300
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  const double step = 5.56 / 60 * mks::counts_per_rev * 0.017; // counts per cycle
+  double lo = 1e9, hi = 0;
+  for (int cycle = 0; cycle < 200; ++cycle) {
+    for (auto &v : tgt)
+      v += step;
+    ASSERT_TRUE(bus.command(tgt, speed(step)));
+    run(f, bus, 17);
+    if (cycle >= 60)
+      lo = std::min(lo, f.ax[5].rpm), hi = std::max(hi, f.ax[5].rpm);
+  }
+  EXPECT_GE(lo, 5.56 - 0.2);
+  EXPECT_LE(hi, 5.56 + 0.2);
+  for (size_t i = 0; i < joints; ++i)
+    EXPECT_NEAR(f.ax[i].pos, tgt[i], 60) << i; // 1.3 deg motor
+  const size_t from = f.sent.size();
+  ASSERT_TRUE(bus.command(tgt, speed(2500))); // 540 rpm
+  run(f, bus, 60);
+  for (int v : speeds(from))
+    EXPECT_LE(v, 3000); // top of the F5 speed field (manual 11.4)
+  EXPECT_EQ(accs, std::set<int>{253}); // 236 = 20 ticks per rpm, so 20 / 8 per 1/8 rpm
+}
+
+TEST(MksBus, LagFromTheCruiseIsClosedByTheStop) {
+  // The soft cruise correction tightens towards the stop, else a joint that fell behind arrives late with a jerk.
+  auto f = drivers();
+  MksBus bus(f, joints_cfg());
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  auto step = [](int c) { return 140.0 * std::clamp(std::min(c, 180 - c) / 30.0, 0.0, 1.0); };
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  for (int cycle = 0; cycle < 180; ++cycle) { // the trajectory stops at cycle 180
+    for (size_t i = 0; i < joints; ++i) {
+      tgt[i] += step(cycle);
+      f.ax[i].stuck = cycle >= 140 && cycle < 145; // falls ~700 counts behind just before the ramp down
+    }
+    ASSERT_TRUE(bus.command(tgt, speed((step(cycle) + step(cycle + 1)) / 2)));
+    run(f, bus, 17);
+  }
+  for (size_t i = 0; i < joints; ++i)
+    EXPECT_NEAR(f.ax[i].pos, tgt[i], 100) << i; // ~260 left at the cruise correction
+}
+
 TEST(MksBus, StreamingSendsSetpointsMoreOftenThanReadsAndStaysFresh) {
   auto f = drivers();
   MksBus bus(f, joints_cfg());
@@ -902,4 +1057,83 @@ TEST(MksBus, StreamingSendsSetpointsMoreOftenThanReadsAndStaysFresh) {
   EXPECT_LT(worst_age, 100u);
   for (size_t i = 0; i < 5; ++i)
     EXPECT_EQ(bus.sample(i).fault, 0) << i;
+}
+
+TEST(MksBus, PipelinedStreamsWithRespondOffAndStopsConfirmed) {
+  // stream: pipelined. Respond goes off after homing; setpoints still move every axis and the stop is confirmed.
+  auto f = drivers();
+  Delayed d(f, 5);
+  MksBus bus(d, joints_cfg());
+  bus.set_pipelined(true);
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  for (size_t i = 0; i < joints; ++i)
+    EXPECT_EQ(f.ax[i].config[mks::cfg_respond], 0) << i;
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  for (int cycle = 0; cycle < 60; ++cycle) { // 1 s at 60 Hz, +300 counts per cycle
+    for (auto &v : tgt)
+      v += 300;
+    ASSERT_TRUE(bus.command(tgt, speed(300)));
+    run(f, bus, 17);
+  }
+  for (int cycle = 0; cycle < 40; ++cycle) {
+    ASSERT_TRUE(bus.command(tgt, still));
+    run(f, bus, 17);
+  }
+  for (size_t i = 0; i < joints; ++i) {
+    EXPECT_EQ(bus.sample(i).fault, 0) << i;
+    EXPECT_NE(bus.sample(i).stamp_us, 0u) << i; // every reply carries its us sample time
+    EXPECT_NEAR(f.ax[i].pos, tgt[i], 1.0) << i;
+  }
+  bus.stop();
+  run(f, bus, 300);
+  EXPECT_TRUE(bus.stopped());
+  EXPECT_GE(f.stops(), joints); // one speed-0 frame per axis
+}
+
+TEST(MksBus, PipelinedFollowingErrorStillLatches) {
+  auto f = drivers();
+  Delayed d(f, 5);
+  MksBus bus(d, joints_cfg());
+  bus.set_pipelined(true);
+  ASSERT_EQ(bus.home(order, ok, quiet), "");
+  f.ax[2].stuck = true; // J3: F5 accepted, the motor does not move
+  std::array<double, joints> tgt{};
+  for (size_t i = 0; i < joints; ++i)
+    tgt[i] = f.ax[i].pos;
+  for (int cycle = 0; cycle < 60; ++cycle) {
+    for (auto &v : tgt)
+      v += 300;
+    ASSERT_TRUE(bus.command(tgt, speed(300)));
+    run(f, bus, 17);
+  }
+  EXPECT_EQ(bus.sample(2).fault, uint16_t(Fault::following));
+}
+
+TEST(MksBus, PipelinedWritesEverySetpointWithoutWaitingForReplies) {
+  // Same 1 s stream with replies 5 ms late: serial waits for each F5 reply, pipelined does not.
+  auto setpoints = [](bool pipelined) {
+    auto f = drivers();
+    Delayed d(f, 5);
+    MksBus bus(d, joints_cfg());
+    bus.set_pipelined(pipelined);
+    EXPECT_EQ(bus.home(order, ok, quiet), "");
+    std::array<double, joints> tgt{};
+    for (size_t i = 0; i < joints; ++i)
+      tgt[i] = f.ax[i].pos;
+    const size_t before = f.sent.size();
+    for (int cycle = 0; cycle < 60; ++cycle) {
+      for (auto &v : tgt)
+        v += 300;
+      bus.command(tgt, speed(300));
+      run(f, bus, 17);
+    }
+    size_t n = 0;
+    for (size_t k = before; k < f.sent.size(); ++k)
+      n += f.sent[k].size() == 11 && f.sent[k][2] == 0xF5;
+    return n;
+  };
+  const size_t serial = setpoints(false), pipe = setpoints(true);
+  EXPECT_GT(pipe, serial * 3 / 2) << pipe << " pipelined vs " << serial << " serial F5 frames";
 }

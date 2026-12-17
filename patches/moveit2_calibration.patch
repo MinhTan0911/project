@@ -92,11 +92,25 @@ index 62011dc..3ab1607 100644
                          ControlTabWidget::SUCCESS :
                          ControlTabWidget::FAILURE_PLAN_FAILED;
  
+diff --git a/moveit_calibration_plugins/handeye_calibration_solver/include/moveit/handeye_calibration_solver/handeye_solver_base.h b/moveit_calibration_plugins/handeye_calibration_solver/include/moveit/handeye_calibration_solver/handeye_solver_base.h
+index c28e65e..055da18 100644
+--- a/moveit_calibration_plugins/handeye_calibration_solver/include/moveit/handeye_calibration_solver/handeye_solver_base.h
++++ b/moveit_calibration_plugins/handeye_calibration_solver/include/moveit/handeye_calibration_solver/handeye_solver_base.h
+@@ -142,7 +142,8 @@ public:
+                      2.;
+       translation_err += t_err * t_err;
+     }
+-    ret = std::make_pair(std::sqrt(rotation_err / num_motions), std::sqrt(translation_err / num_motions));
++    // (translation m, rotation rad) as documented; upstream returned them swapped, so the panel label was wrong
++    ret = std::make_pair(std::sqrt(translation_err / num_motions), std::sqrt(rotation_err / num_motions));
+     return ret;
+   }
+ };
 diff --git a/moveit_calibration_plugins/handeye_calibration_solver/test/handeye_solver_test.cpp b/moveit_calibration_plugins/handeye_calibration_solver/test/handeye_solver_test.cpp
-index 15f9c44..3f0e0df 100644
+index 15f9c44..5939da7 100644
 --- a/moveit_calibration_plugins/handeye_calibration_solver/test/handeye_solver_test.cpp
 +++ b/moveit_calibration_plugins/handeye_calibration_solver/test/handeye_solver_test.cpp
-@@ -153,8 +153,13 @@ TEST_F(MoveItHandEyeSolverTester, SolveAXEQXB)
+@@ -153,11 +153,39 @@ TEST_F(MoveItHandEyeSolverTester, SolveAXEQXB)
      Eigen::Vector3d t(0.659, -0.249, 0.830);
      Eigen::Vector3d r(0.230, -2.540, 1.950);
      Eigen::Isometry3d ret = solver_->getCameraRobotPose();
@@ -112,6 +126,32 @@ index 15f9c44..3f0e0df 100644
    }
  }
  
++TEST_F(MoveItHandEyeSolverTester, ReprojectionErrorIsTranslationThenRotation)
++{
++  // Exact eye-to-hand samples for X, then X shifted 1 cm in world: AX and XB keep equal rotations, so only the
++  // translation term (first) may grow.
++  const Eigen::Isometry3d X = Eigen::Translation3d(0.1, -0.3, 0.9) *
++                              Eigen::AngleAxisd(2.5, Eigen::Vector3d(1, 1, 0).normalized());
++  const Eigen::Isometry3d object_wrt_effector = Eigen::Translation3d(0, 0, 0.05) * Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitZ());
++  std::vector<Eigen::Isometry3d> eef_wrt_world, obj_wrt_sensor;
++  for (int k = 0; k < 5; ++k)
++  {
++    eef_wrt_world.push_back(Eigen::Translation3d(0.3 + 0.02 * k, -0.1 * k, 0.4) *
++                            Eigen::AngleAxisd(0.4 * k, Eigen::Vector3d(k % 2, 1, 0.5 * k).normalized()));
++    obj_wrt_sensor.push_back(X.inverse() * eef_wrt_world.back() * object_wrt_effector);
++  }
++  const auto exact = solver_->getReprojectionError(eef_wrt_world, obj_wrt_sensor, X);
++  EXPECT_NEAR(exact.first, 0, 1e-9);
++  EXPECT_NEAR(exact.second, 0, 1e-9);
++  const auto shifted =
++      solver_->getReprojectionError(eef_wrt_world, obj_wrt_sensor, Eigen::Translation3d(0.01, 0, 0) * X);
++  EXPECT_GT(shifted.first, 1e-3) << "first must be the translation error (m)";
++  EXPECT_NEAR(shifted.second, 0, 1e-9) << "second must be the rotation error (rad)";
++}
++
+ int main(int argc, char** argv)
+ {
+   ::testing::InitGoogleTest(&argc, argv);
 diff --git a/moveit_calibration_plugins/handeye_calibration_target/test/handeye_target_aruco_test.cpp b/moveit_calibration_plugins/handeye_calibration_target/test/handeye_target_aruco_test.cpp
 index 9d37721..6b2ae88 100644
 --- a/moveit_calibration_plugins/handeye_calibration_target/test/handeye_target_aruco_test.cpp

@@ -8,7 +8,7 @@ latched). MKS owns its motor loop and the homing switches. No Teensy IK/PID/plan
 Backends (hardware param `backend`):
 - `mock` (default): simulated drivers, no I/O.
 - `mks`: real bus, `include/ar4_hardware/mks_bus.hpp`. On configure it checks every driver
-  (SR_vFOC, Respond on, **Active off**, Hm_Mode limit sw, HmTrig High (NC switches: COM→IN_1, NC→EGND), EndLimit off — refuses otherwise),
+  (SR_CLOSE or SR_vFOC, MStep 16/32/64 or 128 (speed unit 1/8 rpm, converted here), HmSpeed within `max_rpm`, Respond on, **Active off**, Hm_Mode limit sw, HmTrig High (NC switches: COM→IN_1, NC→EGND), EndLimit off — refuses otherwise),
   then **homes each joint** (0x91) in `home_order`, backs it off 3° from the switch and leaves it
   there (Annin-like; joint = home_deg ∓ 3°). MoveIt/RViz start only after the controllers are up
   (homing done), so the model never shows a stale pose. A joint left out of `home_order` is **skipped**: never addressed (no config check,
@@ -18,7 +18,8 @@ Backends (hardware param `backend`):
   sample is < 40 ms old gets only its F5 (more setpoints per second). The JTC sends position + velocity:
   the F5 target leads the position by velocity × 0.15 s (never past where a decelerating move stops,
   v²/2|a|) and its speed is the velocity plus a position
-  correction (no speed estimated from past commands: that overshot every stop, 2026-12-09). Parameters:
+  correction (no speed estimated from past commands: that overshot every stop, 2026-12-09). The correction is slow
+  while travelling (0.5 s, so the speed stays steady) and fast near the stop and while holding (0.1 s). Parameters:
   `config/mks_mk3.yaml` (ratios from the Annin step sheet; home angles from upstream mk3;
   speeds conservative, untuned). Test without hardware: `scripts/mks_sim.py`.
 

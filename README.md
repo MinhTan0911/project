@@ -100,7 +100,7 @@ ros2 launch ar4_perception pipeline.launch.py
 ros2 service call /ar4_pipeline/detect std_srvs/srv/Trigger
 ```
 
-The MKS drivers must be configured first (mode SR_vFOC, address 1–6, limit-switch homing).
+The MKS drivers must be configured first (mode SR_CLOSE on J1, J2, J3, J5, J6 and SR_vFOC on J4; address 1–6; limit-switch homing).
 `backend:=mks` checks this and refuses to start otherwise. See VAN_HANH.md §2, and §7 for calibration:
 joint zeros, camera intrinsics, camera pose, and hand-eye. Hand-eye uses only the MoveIt calibration plugin
 (`handeye_rviz.launch.py`).
@@ -124,5 +124,5 @@ python3 scripts/test_mks_rs485.py                  # MKS packet codec
 - **Known limits:**
   - Hand-eye calibration does not reach its acceptance threshold because of J5 belt backlash
     (~14° by hand) and the J5 zero. The camera pose comes from the bin geometry (`data/calib/camera_world.yaml`).
-  - The RS485 bus occasionally goes silent (stale fault). Robot planning uses 30°/s and 15°/s² with a
-    trapezoidal profile.
+  - The RS485 bus occasionally goes silent (stale fault). Robot planning uses 15°/s (since 2026-12-15;
+    was 30) and 10°/s² (since 2026-12-14; 7.5 on 2026-12-13; was 15) with a trapezoidal profile.

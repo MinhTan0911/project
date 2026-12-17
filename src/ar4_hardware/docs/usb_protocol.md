@@ -15,7 +15,7 @@ inferred from product names or V1.0/V1.1/V1.2 labels.
 ## Transport and framing
 
 USB CDC `Serial`; nominal Arduino baud 115200 does not select RS485 baud.
-Every frame is exactly 128 bytes, no escaping and no variable length allocation.
+Every frame is exactly 132 + 4 + 16 = 152 bytes, no escaping and no variable length allocation.
 All integers and binary64 values are little endian. Doubles must be finite;
 encoder counts must fit exactly within binary64's integer range if count units
 are selected during real-driver qualification. A frame is not a packed C struct.
@@ -28,8 +28,8 @@ are selected during real-driver qualification. A frame is not a packed C struct.
 | 4 | 4 | Host-generated, nonzero session |
 | 8 | 4 | Sequence |
 | 12 | 4 | Device-clock deadline in commands; device uptime ms in feedback |
-| 16 | 108 | Payload; unused bytes emitted as zero |
-| 124 | 4 | CRC-32/ISO-HDLC over bytes 0–123 |
+| 16 | 132 | Payload; unused bytes emitted as zero |
+| 148 | 4 | CRC-32/ISO-HDLC over bytes 0–147 |
 
 CRC: reflected polynomial `0xEDB88320`, initial `0xFFFFFFFF`, final XOR
 `0xFFFFFFFF`; `123456789` yields `0xCBF43926`. Magic/version/type/CRC are checked
@@ -94,9 +94,11 @@ For joint `i=0..5`, record starts at `15*i`:
 | Record offset | Size | Meaning |
 |---|---:|---|
 | 0 | 8 | Unwrapped motor encoder value, not the target |
-| 8 | 4 | Device acquisition timestamp in ms |
+| 8 | 4 | Device acquisition timestamp in ms (coarse; velocity uses the us stamp below) |
 | 12 | 2 | Per-driver fault; nonzero means invalid for control |
 | 14 | 1 | Encoder sample valid (0/1) |
+
+Per-joint sample time in us (u32, PC clock, wraps ~71 min) at payload offset `108 + 4*i`; 0 = not measured (mock). Velocity uses it when both samples carry it.
 
 | Payload offset | Size | Meaning |
 |---|---:|---|
@@ -108,6 +110,7 @@ For joint `i=0..5`, record starts at `15*i`:
 | 95 | 1 | Stop confirmed by bus feedback; unknown/unverified means 0 |
 | 96 | 4 | Last consumed request sequence (including a rejected request) |
 | 100 | 8 | Reserved |
+| 108 | 24 | Per-joint sample time in us, u32 x 6 (see above) |
 
 Host derives velocity from successive **per-joint acquisition timestamps**, not
 ROS cycle duration or repeated feedback frames. No additional velocity filter is

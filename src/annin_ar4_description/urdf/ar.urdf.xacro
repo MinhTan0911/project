@@ -76,27 +76,44 @@
     <origin xyz="${bin_cx} ${-board_l / 2 + bin_front + bin_l / 2} ${board_t / 2}" />
   </joint>
 
-  <!-- Camera frame: one upright 20x20 aluminium post, 1 m, standing on the board left of the bin
-       (user 2026-11-13: left bin wall -> post 34 mm, front board edge -> post 158 mm, face to face).
-       2026-11-30 (user): right post and crossbar removed; camera moved onto the left post. -->
+  <!-- Camera frame (user 2026-12-14, left/right as seen from the robot looking out = +x/-x): two upright 20x20
+       aluminium posts standing on the board either side of the bin, a 20x20 crossbar along x between them, the
+       Astra hanging on the crossbar over the bin looking straight down.
+       Left post (2026-11-13): left bin wall -> post 34 mm, front board edge -> post 158 mm, face to face.
+       Right post: inner face of the right bin wall -> post 173 mm, front board edge -> post 160 mm.
+       Crossbar: top face 164 mm below the post tops; left end 46 mm past the left post's left face, right end
+       19 mm past the right post's right face, on the robot side (+y) of the posts. Camera 144 mm from the crossbar's
+       left end. Right post 1 m like the left (user confirmed 2026-12-14).
+       shortcut: camera y/z taken from data/calib/camera_world.yaml (2026-12-14 v3), bracket/zip ties not modelled;
+       measure if planning needs it. -->
   <xacro:property name="post_a" value="0.020" />
   <xacro:property name="post_h" value="1.000" />
   <xacro:property name="post_l_gap" value="0.034" />  <!-- left bin wall -> left post -->
   <xacro:property name="post_l_front" value="0.158" />
   <xacro:property name="post_lx" value="${bin_cx + bin_w / 2 + post_l_gap + post_a / 2}" />
   <xacro:property name="post_ly" value="${-board_l / 2 + post_l_front + post_a / 2}" />
-  <!-- Astra Pro on the bin side (-x) of the post, centre ~930 mm above the board, looking down and
-       tilted ~20 deg towards the workspace (-x) (user 2026-11-30). Body 165x40x30 mm = Orbbec nominal.
-       shortcut: long side assumed along y, bracket not modelled; measure if the box matters for planning. -->
-  <xacro:property name="cam_z" value="0.930" />
-  <xacro:property name="cam_tilt" value="${radians(20)}" />
+  <xacro:property name="post_r_gap" value="0.173" />  <!-- inner face of the right bin wall -> right post -->
+  <xacro:property name="post_r_front" value="0.160" />
+  <xacro:property name="post_rx" value="${bin_cx - bin_w / 2 + bin_t - post_r_gap - post_a / 2}" />
+  <xacro:property name="post_ry" value="${-board_l / 2 + post_r_front + post_a / 2}" />
+  <xacro:property name="bar_x_left" value="${post_lx + post_a / 2 + 0.046}" />
+  <xacro:property name="bar_x_right" value="${post_rx - post_a / 2 - 0.019}" />
+  <xacro:property name="bar_y" value="${(post_ly + post_ry) / 2 + post_a}" />
+  <xacro:property name="bar_z" value="${post_h - 0.164 - post_a / 2}" />
+  <!-- Astra Pro body 165x40x30 mm (Orbbec nominal), long side along the crossbar (x). camera_world.yaml (board top =
+       world z 0, board frame = world + (0.091, 0.096)): camera_link (0.0787, -0.2695, 0.7792) world. -->
+  <xacro:property name="cam_x" value="${bar_x_left - 0.144}" />
+  <xacro:property name="cam_y" value="${-0.2695 + 0.096}" />
+  <xacro:property name="cam_z" value="0.779" />
   <xacro:property name="cam_size_x" value="0.165" />
   <xacro:property name="cam_size_y" value="0.040" />
   <xacro:property name="cam_size_z" value="0.030" />
   <link name="cam_frame">
     <xacro:bin_box size="${post_a} ${post_a} ${post_h}" xyz="${post_lx} ${post_ly} ${post_h / 2}" />
-    <xacro:bin_box size="${cam_size_y} ${cam_size_x} ${cam_size_z}" rpy="0 ${cam_tilt} 0"
-      xyz="${post_lx - post_a / 2 - cam_size_y / 2} ${post_ly} ${cam_z}" />
+    <xacro:bin_box size="${post_a} ${post_a} ${post_h}" xyz="${post_rx} ${post_ry} ${post_h / 2}" />
+    <xacro:bin_box size="${bar_x_left - bar_x_right} ${post_a} ${post_a}"
+      xyz="${(bar_x_left + bar_x_right) / 2} ${bar_y} ${bar_z}" />
+    <xacro:bin_box size="${cam_size_x} ${cam_size_y} ${cam_size_z}" xyz="${cam_x} ${cam_y} ${cam_z}" />
   </link>
   <joint name="cam_frame_joint" type="fixed">
     <parent link="work_board" />

@@ -48,6 +48,7 @@
       <xacro:if value="${mks_on}">
         <param name="port">${'$(arg port)' or mks['port']}</param>
         <param name="home_order">${mks['home_order']}</param>
+        <param name="stream">${mks.get('stream', 'serial')}</param>
       </xacro:if>
     </hardware>
     <xacro:mks_joint n="1" />

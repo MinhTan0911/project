@@ -68,6 +68,11 @@ public:
                         std::chrono::steady_clock::now().time_since_epoch())
                         .count());
   }
+  uint32_t now_us() override {
+    return uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch())
+                        .count());
+  }
   void wait(uint32_t ms) override { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 };
 } // namespace ar4

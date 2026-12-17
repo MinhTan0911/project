@@ -5,7 +5,8 @@
 
 namespace ar4 {
 // USB protocol only. These are NOT MKS RS485 bytes.
-constexpr size_t joints = 6, frame_size = 128;
+// Payload: 6 x 15 bytes per joint + 18 status bytes (0..107), then 6 x u32 sample times in us (108..131).
+constexpr size_t joints = 6, payload_len = 132, frame_size = 16 + payload_len + 4;
 enum class Type : uint8_t {
   hello = 1,
   arm = 2,
@@ -65,7 +66,7 @@ inline uint32_t crc32(const uint8_t *p, size_t n) {
 struct Frame {
   Type type{Type::hello};
   uint32_t session{0}, sequence{0}, deadline{0};
-  std::array<uint8_t, 108> payload{};
+  std::array<uint8_t, payload_len> payload{};
 };
 inline std::array<uint8_t, frame_size> encode(const Frame &f) {
   std::array<uint8_t, frame_size> b{};
@@ -76,8 +77,8 @@ inline std::array<uint8_t, frame_size> encode(const Frame &f) {
   put32(&b[4], f.session);
   put32(&b[8], f.sequence);
   put32(&b[12], f.deadline);
-  std::memcpy(&b[16], f.payload.data(), 108);
-  put32(&b[124], crc32(b.data(), 124));
+  std::memcpy(&b[16], f.payload.data(), payload_len);
+  put32(&b[frame_size - 4], crc32(b.data(), frame_size - 4));
   return b;
 }
 class Parser {
@@ -100,7 +101,7 @@ public:
     if (used_ != frame_size)
       return false;
     if (buf_[2] != 1 || buf_[3] < 1 || buf_[3] > 7 ||
-        u32(&buf_[124]) != crc32(buf_.data(), 124)) {
+        u32(&buf_[frame_size - 4]) != crc32(buf_.data(), frame_size - 4)) {
       ++errors;
       std::memmove(buf_.data(), buf_.data() + 1, --used_);
       return false;
@@ -109,7 +110,7 @@ public:
     out.session = u32(&buf_[4]);
     out.sequence = u32(&buf_[8]);
     out.deadline = u32(&buf_[12]);
-    std::memcpy(out.payload.data(), &buf_[16], 108);
+    std::memcpy(out.payload.data(), &buf_[16], payload_len);
     used_ = 0;
     return true;
   }

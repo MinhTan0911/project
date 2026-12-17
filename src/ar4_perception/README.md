@@ -38,7 +38,8 @@ ros2 run rqt_image_view rqt_image_view /perception/sift_debug
   ~185–220 ms/frame (was ~90 ms).
 - `max_objects: 2` (2026-10-23): best box first, its keypoints (+30% of its shorter edge) are dropped, search again.
   Debug view: yellow = all keypoints, one color per box, label `#n face inliers`.
-- End faces (2026-11-01): `face_min_inliers` (parallel to `faces`) gives ends 10, others 20 (end false matches
+- End faces (2026-12-14): end_a/end_b removed from `faces`, so they are not detected; templates and face table kept.
+  History, 2026-11-01: `face_min_inliers` (parallel to `faces`) gave ends 10, others 20 (end false matches
   ≤ 5 inliers on one frame without ends). `stretch_to_front` (teacher's request) resizes the end templates to the
   front template size before SIFT and maps keypoints back. Offline it hurt end_a (synthetic: 48 → 25 ratio
   matches, 16–17 → 6–10 inliers) and helped end_b slightly (0–4 → 5); `[]` turns it off. Not tested live yet.

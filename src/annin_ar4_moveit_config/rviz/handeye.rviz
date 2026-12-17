@@ -1,13 +1,27 @@
 Panels:
   - Class: rviz_common/Displays
+    Help Height: 70
     Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /TF1
+        - /TF1/Status1
+        - /HandEyeCalibration1
+      Splitter Ratio: 0.5
+    Tree Height: 70
   - Class: rviz_common/Views
+    Expanded:
+      - /Current View1
     Name: Views
+    Splitter Ratio: 0.5
 Visualization Manager:
   Class: ""
   Displays:
     - Class: rviz_default_plugins/Image
-      Enabled: true
+      Enabled: false
+      Max Value: 1
+      Median window: 5
+      Min Value: 0
       Name: Target Detection
       Normalize Range: true
       Topic:
@@ -16,28 +30,148 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /handeye_calibration/target_detection
-      Value: true
+      Value: false
     - Class: rviz_default_plugins/TF
       Enabled: true
+      Filter (blacklist): ""
+      Filter (whitelist): ""
       Frame Timeout: 15
       Frames:
         All Enabled: false
         base_link:
           Value: true
-        ee_link:
+        base_link_aluminum:
+          Value: true
+        base_link_enclosure:
+          Value: true
+        base_link_motor:
+          Value: true
+        bin:
+          Value: true
+        cam_frame:
+          Value: true
+        camera_color_frame:
           Value: true
         camera_color_optical_frame:
           Value: true
+        camera_depth_frame:
+          Value: true
+        camera_depth_optical_frame:
+          Value: true
+        camera_link:
+          Value: true
+        ee_link:
+          Value: true
         handeye_target:
           Value: true
-      Marker Scale: 0.3
+        link_1:
+          Value: true
+        link_1_aluminum:
+          Value: true
+        link_1_motor:
+          Value: true
+        link_2:
+          Value: true
+        link_2_aluminum:
+          Value: true
+        link_2_cover:
+          Value: true
+        link_2_logo:
+          Value: true
+        link_2_motor:
+          Value: true
+        link_3:
+          Value: true
+        link_3_aluminum:
+          Value: true
+        link_3_motor:
+          Value: true
+        link_4:
+          Value: true
+        link_4_aluminum:
+          Value: true
+        link_4_cover:
+          Value: true
+        link_4_logo:
+          Value: true
+        link_4_motor:
+          Value: true
+        link_5:
+          Value: true
+        link_5_aluminum:
+          Value: true
+        link_5_motor:
+          Value: true
+        link_6:
+          Value: true
+        link_6_aluminum:
+          Value: true
+        work_board:
+          Value: true
+        world:
+          Value: true
+      Marker Scale: 0.30000001192092896
       Name: TF
-      Show Arrows: false
+      Show Arrows: true
       Show Axes: true
       Show Names: true
+      Tree:
+        world:
+          base_link:
+            base_link_aluminum:
+              {}
+            base_link_enclosure:
+              {}
+            base_link_motor:
+              {}
+            link_1:
+              link_1_aluminum:
+                {}
+              link_1_motor:
+                {}
+              link_2:
+                link_2_aluminum:
+                  {}
+                link_2_cover:
+                  {}
+                link_2_logo:
+                  {}
+                link_2_motor:
+                  {}
+                link_3:
+                  link_3_aluminum:
+                    {}
+                  link_3_motor:
+                    {}
+                  link_4:
+                    link_4_aluminum:
+                      {}
+                    link_4_cover:
+                      {}
+                    link_4_logo:
+                      {}
+                    link_4_motor:
+                      {}
+                    link_5:
+                      link_5_aluminum:
+                        {}
+                      link_5_motor:
+                        {}
+                      link_6:
+                        ee_link:
+                          {}
+                        link_6_aluminum:
+                          {}
+          camera_color_optical_frame:
+            handeye_target:
+              {}
+          work_board:
+            bin:
+              {}
+            cam_frame:
+              {}
+      Update Interval: 0
       Value: true
-    # AR4 board: charuco_calib.py (DICT_4X4_50 = first 50 of DICT_4X4_250, the only 4x4 the plugin offers),
-    # 7x5 squares of 36 mm (longest side 7 * 0.036), markers 27 mm. Eye-to-hand = sensor_mount_type 0.
     - ArUco dictionary: DICT_4X4_250
       Camera FOV Marker:
         Marker Alpha: 0.30000001192092896
@@ -48,24 +182,22 @@ Visualization Manager:
       Move Group Namespace: ""
       Name: HandEyeCalibration
       Planning Scene Topic: /monitored_planning_scene
-      # Camera guess (display only) = data/calib/camera_world.yaml as base_link -> camera_color_optical_frame,
-      # rviz_visual_tools XYZ euler (Rx*Ry*Rz). Zeros put the camera, and so handeye_target, at the base origin.
-      Rx: -3.137
-      Ry: -0.343
-      Rz: -1.56
-      Tx: 0.13
-      Ty: -0.348
-      Tz: 0.923
+      Rx: 2.9258
+      Ry: -0.3925
+      Rz: -1.6496
+      Tx: 0.1448
+      Ty: -0.2149
+      Tz: 0.8869
       Value: true
-      base: base_link
+      base: world
       eef: ee_link
       group: ar_manipulator
       image_topic: /camera/rgb/image_raw
-      longest board side (m): 0.252
+      longest board side (m): 0.252000
       margin size (px): 2
       marker border (bits): 1
       marker size (px): 60
-      measured marker size (m): 0.027
+      measured marker size (m): 0.027000
       object: handeye_target
       sensor: camera_color_optical_frame
       sensor_mount_type: 0
@@ -84,20 +216,46 @@ Visualization Manager:
     - Class: rviz_default_plugins/Interact
       Hide Inactive Objects: true
     - Class: rviz_default_plugins/MoveCamera
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
   Value: true
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 2.0
+      Distance: 2.0390286445617676
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
       Focal Point:
-        X: 0.2
-        Y: -0.2
-        Z: 0.3
+        X: 0.20000000298023224
+        Y: -0.20000000298023224
+        Z: 0.30000001192092896
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05000000074505806
+      Invert Z Axis: false
       Name: Current View
-      Pitch: 0.5
+      Near Clip Distance: 0.009999999776482582
+      Pitch: -0.08500003814697266
       Target Frame: <Fixed Frame>
-      Yaw: 2.4
+      Value: Orbit (rviz_default_plugins)
+      Yaw: 4.850053787231445
     Saved: ~
 Window Geometry:
-  Height: 1000
-  Width: 1500
+  Displays:
+    collapsed: false
+  HandEye Calibration:
+    collapsed: false
+  Height: 963
+  Hide Left Dock: false
+  Hide Right Dock: false
+  QMainWindow State: 000000ff00000000fd00000001000000000000035400000365fc0200000004fb0000002000540061007200670065007400200044006500740065006300740069006f006e000000003f000000200000001700fffffffb0000002600480061006e0064004500790065002000430061006c006900620072006100740069006f006e010000003f000001e4000001e300fffffffb000000100044006900730070006c0061007900730100000229000000cc000000cc00fffffffb0000000a0056006900650077007301000002fb000000a9000000a900ffffff000004260000036500000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Target Detection:
+    collapsed: false
+  Views:
+    collapsed: false
+  Width: 1920
+  X: 0
+  Y: 32

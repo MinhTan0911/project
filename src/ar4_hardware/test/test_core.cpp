@@ -48,9 +48,9 @@ TEST(Protocol, FragmentCorruptionResynchronizationAndTimeout) {
   for (auto v : b)
     n += p.feed(v, 100, out);
   EXPECT_EQ(n, 1);
-  for (size_t i = 0; i < 127; ++i)
+  for (size_t i = 0; i < frame_size - 1; ++i)
     EXPECT_FALSE(p.feed(b[i], 101 + uint32_t(i / 16), out));
-  EXPECT_TRUE(p.feed(b[127], 109, out));
+  EXPECT_TRUE(p.feed(b[frame_size - 1], 101 + uint32_t((frame_size - 1) / 16), out));
 }
 TEST(Protocol, BoundedRandomNoiseRecovery) {
   Parser p;

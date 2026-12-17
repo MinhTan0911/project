@@ -1,15 +1,15 @@
 sift_detector:
   ros__parameters:
-    # Vinamilk box (models/milk): front/back printed differently (EN/VN), so all six faces are used.
-    faces: [front, back, long_a, long_b, end_a, end_b]
+    # Vinamilk box (models/milk): front/back printed differently (EN/VN), so both are used. end_a/end_b are not detected
+    # (user 2026-12-14); their templates stay in models/milk.
+    faces: [front, back, long_a, long_b]
     # [x, y, w, h] in the 640x480 color frame; [0,0,0,0] = whole frame.
     # Re-measure whenever the camera or the bin moves.
     roi_px: [340, 215, 200, 200]   # 640x480, raw frame (user 2026-11-20, eyeballed). STALE: pipeline.yaml bin moved 2026-11-26 (cam raised, ~x 226-460 y 239-460 undistorted); re-measure
     ratio: 0.75
     min_inliers: 15      # = pipeline.yaml 2026-11-20 (was 20)
-    # Per face, same order as faces. Ends are small in the scene (homography gets few inliers), so they get
-    # their own lower threshold: end false matches were <= 5 inliers on a frame without ends (2026-11-01, 1 frame).
-    face_min_inliers: [15, 15, 15, 15, 10, 10]  # = pipeline.yaml 2026-11-20
+    # Per face, same order as faces. (Ends had 10 until 2026-12-14; they are no longer detected.)
+    face_min_inliers: [15, 15, 15, 15]  # = pipeline.yaml 2026-11-20
     # Teacher's request 2026-11-01: end templates resized to the front template size (width and height).
     # Offline synthetic end at bin scale: end_a 16-17 -> 6-10 inliers (worse), end_b 0-4 -> 5 (better). [] = off.
     # stretch_to_front: []  # off 2026-11-01: worse on live end_a (7 -> 5 inliers); omitted = node default [] (empty YAML list has no type -> rclcpp dies)

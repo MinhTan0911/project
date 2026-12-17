@@ -16,6 +16,8 @@ struct Transport {
   virtual bool write(const std::vector<uint8_t> &bytes) = 0; // whole frame in one write
   virtual size_t read(uint8_t *p, size_t n) = 0;             // non-blocking
   virtual uint32_t now() = 0;                                // ms, monotonic
+  // us on the same clock, wraps after ~71 min (only differences are used); real ports override it
+  virtual uint32_t now_us() { return now() * 1000u; }
   virtual void wait(uint32_t ms) = 0;
 };
 
@@ -44,9 +46,12 @@ public:
   static constexpr uint32_t read_every_ms = 40; // streaming encoder refresh; Bridge needs samples < 100 ms
   static constexpr uint32_t stale_ms = sample_fresh_ms; // Bridge limit: older samples mark the driver lost
   static constexpr double lead_s = 0.15;        // streamed F5 target horizon: > one F5 round per axis
-  // Time to close a position error while streaming. Encoder samples reach a ~50 ms F5 round 40-70 ms
-  // old: 0.05 s hunted in the sim (rpm +-12 % p90), 0.10 s +-2.4 %; larger values overshoot a stop more.
+  // Time to close a position error while holding or about to stop. Encoder samples reach a ~50 ms F5 round
+  // 40-70 ms old: 0.05 s hunted in the sim (rpm +-12 % p90), 0.10 s +-2.4 %.
   static constexpr double correct_s = 0.10;
+  // Same while travelling: keep the planned speed instead of chasing every encoder error. At 0.10 s the rpm
+  // followed motor wobble, encoder nonlinearity and ms stamps (+-2 rpm at a constant 30 rpm, 2026-12-15 sim).
+  static constexpr double cruise_s = 0.5;
   static constexpr double hold_s = 0.017; // half the time a streamed F5 speed holds (one F5 per axis per ~17-50 ms)
 
   MksBus(Transport &t, std::array<MksJoint, joints> j) : t_(t), j_(j) {}
@@ -61,8 +66,18 @@ public:
       if (!request(j_[i].addr, 0x47, {}, c))
         return "J" + std::to_string(i + 1) + ": no reply to config read 0x47";
       std::string bad;
-      if (c[mks::cfg_mode] != mks::mode_sr_vfoc)
-        bad += " Mode must be SR_vFOC(5);";
+      if (c[mks::cfg_mode] != mks::mode_sr_close && c[mks::cfg_mode] != mks::mode_sr_vfoc)
+        bad += " Mode must be SR_CLOSE(4) or SR_vFOC(5);";
+      const int units = mks::units_per_rpm(c[mks::cfg_mstep]);
+      if (!units) {
+        bad += " MStep must be 16, 32, 64 or 128;";
+      } else {
+        units_[i] = uint16_t(units);
+        // MStep put back from 128 to 16 with HmSpeed still x8 would home 8 times too fast
+        const int hm_rpm = (c[mks::cfg_hmspeed] << 8 | c[mks::cfg_hmspeed + 1]) / units;
+        if (hm_rpm > j_[i].max_rpm)
+          bad += " HmSpeed " + std::to_string(hm_rpm) + " rpm is above max_rpm " + std::to_string(j_[i].max_rpm) + ";";
+      }
       if (c[mks::cfg_respond] != 1 || c[mks::cfg_active] != 0)
         bad += " need Respond=on, Active=off (late reports would collide on the bus);";
       if (c[mks::cfg_hmmode] != 0)
@@ -132,7 +147,7 @@ public:
           if (std::llabs(c) >= 64) // landing on 0 is the driver's reset at the switch, not motion
             (d > 0 ? fwd : back) += double(std::llabs(d));
         } else if (!moved && uint32_t(t_.now() - start) > 1500) {
-          return halt(n + ": no motion after go home (driver not in SR_vFOC / disabled?)");
+          return halt(n + ": no motion after go home (driver not in SR_CLOSE/SR_vFOC / disabled?)");
         } else if (moved && uint32_t(t_.now() - still_since) > 600) {
           // Stopped. Only a stop at the switch resets the axis to 0; anything else is a
           // stall (hard stop, missing switch on IN_1, overload) - never keep pushing.
@@ -191,7 +206,7 @@ public:
       }
       std::string why = "no reply";
       for (int k = 0; k < 10; ++k, t_.wait(100)) {
-        if (!request(j.addr, 0xF5, mks::abs_axis(j.addr, j.zero_rpm, j.acc, off), r))
+        if (!request(j.addr, 0xF5, f5(i, uint16_t(j.zero_rpm * units_[i]), off), r))
           why = "no reply";
         else if (r[0] == 1)
           break;
@@ -237,12 +252,20 @@ public:
         cmd_[i] = double(target_[i]);
         samples_[i] = {cmd_[i], t_.now(), 0, true};
       }
+    if (pipelined_) { // Respond off only now: the switch and back-off steps above need replies
+      const std::string why = respond_off();
+      if (!why.empty())
+        return why;
+    }
     homed_ = true;
     return "";
   }
   int sign(size_t i) const { return sign_[i]; }
   double target(size_t i) const { return cmd_[i]; } // latest commanded axis (no lead)
   bool homed() const { return homed_; }
+  // stream: pipelined. After homing the drivers get Respond off (0x8C), so setpoints and stops are
+  // written without waiting for a reply. Homing keeps Respond on. Not yet run on the robot.
+  void set_pipelined(bool on) { pipelined_ = on; }
 
   // ---- Bus (control loop, non-blocking) ----
   bool verified() const override { return homed_; }
@@ -265,7 +288,7 @@ public:
       // per ~33-67 ms) makes it stop and restart every bus round (robot 2026-11-13: one GUI F5 ran
       // smooth, the MoveIt stream shook; the old v^2/2A lead + 20 % overspeed got there early).
       // So: target = command + v * lead_s (never reached while moving), speed = v plus a position
-      // correction (command - encoder) / correct_s. v is the trajectory's own speed (JTC velocity
+      // correction (command - encoder) / close_s. v is the trajectory's own speed (JTC velocity
       // command): a speed estimated from past commands lagged ~33 ms and every stop overshot
       // 0.11-0.18 deg and came back (robot 2026-12-09). Holding (v = 0) drops the lead at once.
       const double v = velocity[i]; // counts/s
@@ -278,10 +301,13 @@ public:
       cmd_[i] = target[i];
       const double cap = 0.35 * j_[i].counts_per_rad(); // shortcut: lead capped at 20 deg joint
       double lead = v * lead_s;
+      double close_s = v == 0 ? correct_s : cruise_s;
       // Decelerating: never lead past where the trajectory stops (v^2 / 2|a|). Robot 2026-12-09: in the
       // last ~0.3 s of a stop the lead reached past the end; the joint ran ~0.1 deg beyond it and back.
-      if (a * v < 0)
+      if (a * v < 0) {
         lead = std::copysign(std::min(std::abs(lead), v * v / (2 * std::abs(a))), v);
+        close_s = std::clamp(std::abs(v / a), correct_s, cruise_s); // time left to the stop
+      }
       target_[i] = std::lround(target[i] + std::clamp(lead, -cap, cap));
       // encoder samples are up to ~70 ms old while streaming: predict them to now at the mean commanded
       // speed since the sample. Sample stamps are on the tick() clock (Bridge device time), not t_.now().
@@ -291,9 +317,10 @@ public:
       // F5 always drives towards target_: only the speed component in that direction counts
       // (a motor ahead of the command slows down instead of speeding up). Speed aimed at the middle of
       // the time this F5 is held.
-      const double speed = (v + a * hold_s + (cmd_[i] - enc) / correct_s) * (target_[i] >= enc ? 1 : -1);
+      const double speed = (v + a * hold_s + (cmd_[i] - enc) / close_s) * (target_[i] >= enc ? 1 : -1);
       const double rpm = std::max(speed, 0.0) * 60.0 / mks::counts_per_rev;
-      rpm_[i] = uint16_t(std::clamp(std::ceil(rpm), 1.0, double(j_[i].max_rpm)));
+      speed_[i] = mks::choose_speed(rpm * units_[i],
+                                    uint16_t(std::min(j_[i].max_rpm * units_[i], 3000))); // 3000: top of the F5 field
     }
     stop_requested_ = false;
     stopping_ = false;
@@ -347,6 +374,10 @@ public:
     }
     if (!homed_)
       return;
+    if (pipelined_) {
+      tick_pipelined(now);
+      return;
+    }
     const auto &j = j_[axis_];
     if (j.skip) {
       samples_[axis_] = {cmd_[axis_], now, 0, true};
@@ -357,12 +388,12 @@ public:
     }
     if (step_ == 0 && stop_requested_ && !stop_sent_[axis_])
       send(mks::abs_axis(j.addr, 0, 0, 0), 0xF5, now); // speed 0, acc 0: immediate stop
-    // also resend a changed speed: a hold keeps the target, but the rpm computed from a sample taken
+    // also resend a changed speed: a hold keeps the target, but the speed computed from a sample taken
     // while still moving is too slow to close the gap (J5/J6 crawled at 1-3 rpm in the fake)
     else if (step_ == 0 && !stop_requested_ &&
-             (target_[axis_] != sent_[axis_] || rpm_[axis_] != sent_rpm_[axis_])) {
+             (target_[axis_] != sent_[axis_] || speed_[axis_] != sent_speed_[axis_])) {
       in_flight_ = target_[axis_]; // command() may change target_ before the reply
-      send(mks::abs_axis(j.addr, rpm_[axis_], j.acc, int32_t(in_flight_)), 0xF5, now);
+      send(f5(axis_, speed_[axis_], in_flight_), 0xF5, now);
     }
     else if (step_ == 1 && !stop_requested_ && !stopping_ && samples_[axis_].valid &&
              uint32_t(now - samples_[axis_].stamp) < read_every_ms) {
@@ -377,6 +408,9 @@ public:
   }
 
 private:
+  std::vector<uint8_t> f5(size_t i, uint16_t speed, int64_t axis) const { // speed in the driver's own units
+    return mks::abs_axis(j_[i].addr, speed, mks::scale_acc(j_[i].acc, units_[i]), int32_t(axis));
+  }
   std::string halt(const std::string &why) {
     for (const auto &j : j_) { // best effort: immediate stop on every axis
       if (j.skip)
@@ -437,12 +471,13 @@ private:
         stopping_ = true;
       } else {
         sent_[axis_] = in_flight_;
-        sent_rpm_[axis_] = uint16_t(pending_frame_[3] << 8 | pending_frame_[4]);
+        sent_speed_[axis_] = uint16_t(pending_frame_[3] << 8 | pending_frame_[4]);
       }
       step_ = 1;
       return;
     }
     const double c = double(mks::int48(d.data()));
+    const uint32_t us = t_.now_us(); // when this reply was read: the velocity uses these (ms stamps are coarse)
     auto &s = samples_[axis_];
     still_[axis_] = s.valid && std::abs(c - s.encoder) <= 4 ? still_[axis_] + 1 : 0;
     const auto &j = j_[axis_];
@@ -450,11 +485,62 @@ private:
         std::abs(c - cmd_[axis_]) > j.follow_rad * j.counts_per_rad())
       s.fault = uint16_t(Fault::following); // latched; Bridge then sees !measured and stops all
     if (s.fault == uint16_t(Fault::following)) { // keep reading so the stop can be confirmed
-      s.encoder = c, s.stamp = now, s.valid = true;
+      s.encoder = c, s.stamp = now, s.stamp_us = us, s.valid = true;
     } else if (s.fault == 0 || s.fault == uint16_t(Fault::driver)) { // a reply clears a transient miss
-      s = {c, now, 0, true};
+      s = {c, now, 0, true, us};
     }
     advance();
+  }
+  // 0x8C respon=0 active=0 on every joint, read back with 0x47. The replies here are still on.
+  std::string respond_off() {
+    for (size_t i = 0; i < joints; ++i) {
+      if (j_[i].skip)
+        continue;
+      const std::string n = "J" + std::to_string(i + 1);
+      std::vector<uint8_t> r, c;
+      if (!request(j_[i].addr, 0x8C, mks::frame(j_[i].addr, 0x8C, {0x00, 0x00}), r) || r[0] != 1)
+        return n + ": Respond off (0x8C) refused or no reply";
+      if (!request(j_[i].addr, 0x47, {}, c) || c[mks::cfg_respond] != 0)
+        return n + ": Respond still on after 0x8C (0x47 read back)";
+    }
+    return "";
+  }
+  // stream: pipelined. Each changed setpoint or stop is written at once (no reply, Respond off); then one
+  // encoder read, round robin. That read's reply is awaited, so nothing else is written while it is on the wire.
+  void tick_pipelined(uint32_t now) {
+    for (size_t i = 0; i < joints; ++i) {
+      const auto &j = j_[i];
+      if (j.skip)
+        continue;
+      if (stop_requested_) {
+        if (!stop_sent_[i]) {
+          if (!t_.write(mks::abs_axis(j.addr, 0, 0, 0))) {
+            dead_ = true;
+            return;
+          }
+          stop_sent_[i] = true;
+          stopping_ = true;
+          sent_speed_[i] = 0; // speed_ is >= 1, so the first setpoint after a stop is always sent
+        }
+      } else if (target_[i] != sent_[i] || speed_[i] != sent_speed_[i]) {
+        if (!t_.write(f5(i, speed_[i], target_[i]))) {
+          dead_ = true;
+          return;
+        }
+        sent_[i] = target_[i];
+        sent_speed_[i] = speed_[i];
+      }
+    }
+    const auto &j = j_[axis_];
+    if (j.skip) { // as in the serial path: no motor, mirrors its command
+      samples_[axis_] = {cmd_[axis_], now, 0, true};
+      stop_sent_[axis_] = true;
+      still_[axis_] = 2;
+      advance();
+      return;
+    }
+    step_ = 1;
+    send(mks::frame(j.addr, 0x31), 0x31, now);
   }
   void advance() {
     step_ = 0;
@@ -473,7 +559,8 @@ private:
   std::array<double, joints> v_{};                  // latest commanded axis speed, for the acceleration
   uint32_t v_at_{0};                                // t_.now() of that command
   int64_t in_flight_{0};
-  std::array<uint16_t, joints> rpm_{}, sent_rpm_{};
+  std::array<uint16_t, joints> units_{1, 1, 1, 1, 1, 1}; // per motor rpm, from each driver's MStep (check_config)
+  std::array<uint16_t, joints> speed_{}, sent_speed_{};  // F5 speeds in those units
   std::array<int, joints> sign_{};
   std::array<bool, joints> stop_sent_{};
   std::array<unsigned, joints> still_{};
@@ -484,5 +571,6 @@ private:
   uint8_t code_{0};
   uint32_t sent_at_{0}, first_sent_at_{0}, tick_now_{0};
   bool busy_{false}, homed_{false}, dead_{false}, stop_requested_{false}, stopping_{false};
+  bool pipelined_{false};
 };
 } // namespace ar4

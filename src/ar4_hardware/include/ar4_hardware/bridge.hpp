@@ -5,11 +5,13 @@
 namespace ar4 {
 // Encoder samples older than this are not measured feedback (Bridge, host snapshot, MksBus).
 constexpr uint32_t sample_fresh_ms = 100;
+constexpr size_t us_stamp_offset = 108; // feedback payload: per-joint sample time in us (u32), see protocol.hpp
 struct Sample {
   double encoder{0};
   uint32_t stamp{0};
   uint16_t fault{0};
   bool valid{false};
+  uint32_t stamp_us{0}; // when the encoder reply was read, us on the PC clock; 0 = not measured (mock)
 };
 struct Bus {
   virtual ~Bus() = default;
@@ -164,6 +166,7 @@ public:
       p[12] = uint8_t(s.fault);
       p[13] = uint8_t(s.fault >> 8);
       p[14] = s.valid;
+      put32(&f.payload[us_stamp_offset + 4 * i], s.stamp_us);
     }
     f.payload[90] = limits_;
     f.payload[91] = estop_;
