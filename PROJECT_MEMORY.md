@@ -10,7 +10,7 @@ Kết quả test ở đây là bằng chứng lịch sử có ghi ngày, không 
 
 ### Môi trường, repo
 - Ubuntu 24.04.5, ROS 2 Jazzy, MoveIt 2.12.4, ros2_control 4.48.1, OpenCV 4.6, PCL 1.14; shell bash (alias `ar4` trong `~/.bashrc`). Build: `colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release`. Config/URDF trong `install/` là symlink ⇒ đổi yaml/xacro không cần build; đổi C++ phải tắt launch (không ghi đè .so đang nạp) rồi build.
-- Git (12-17): nhánh **`update-2026-12-17`** = `origin/update-2026-12-17` (commit `99da2e1` code/config/docs + `d4a624f` dữ liệu + commit memory), tách từ `main` `a7eaad1`; **đã fast-forward `main` = `origin/main` = `7433523` (user 12-17: "có")**; nhánh `update-2026-12-17` còn giữ (local + remote). Còn untracked có chủ ý: `data/live_2026-12-05.zip`, `data/motion.zip` (bản trùng, không xoá). Repo con `src/ros2_astra_camera`, `src/moveit2_calibration` (gitignore) lưu bằng `patches/*.patch`. Nhánh cục bộ `worktree-aruco-measured-size`, `worktree-cam-urdf-position` chưa xử lý.
+- Git (12-17): nhánh **`update-2026-12-17`** = `origin/update-2026-12-17` (commit `99da2e1` code/config/docs + `d4a624f` dữ liệu + commit memory), tách từ `main` `a7eaad1`; **đã fast-forward `main` = `origin/main` = `7433523` (user 12-17: "có")**; nhánh `update-2026-12-17` còn giữ (local + remote). 2 zip trùng đã xoá 12-17 (working tree sạch). Repo con `src/ros2_astra_camera`, `src/moveit2_calibration` (gitignore) lưu bằng `patches/*.patch`. Nhánh cục bộ `worktree-aruco-measured-size`, `worktree-cam-urdf-position` chưa xử lý.
 - `install/ar4_hardware` build 2026-12-15 14:17 (`cruise_s`, nhận mode 4 + 5). **Source mới hơn install** (thêm quy đổi MStep 128, 12-15 16:00): chưa build vào `install/` vì launch đang mở; driver vẫn MStep 16 nên bản cũ vẫn đúng.
 
 ### Quyết định đang hiệu lực
@@ -148,7 +148,7 @@ Plan `~/.claude/plans/i-u-ch-nh-t-c-sparkling-riddle-of-1083c1aa-37d3-48b3-8b0a-
 - Lắp giác hút + bơm/van, TCP giác hút, FSM pick-place, node nhận `pick_pose` (đổi frame qua TF). Tiếp cận điểm gắp cùng một chiều (khe hở J5), đoạn cuối chậm. [robot] Đo độ lặp lại đầu tool (mục tiêu ±3 mm; > ±3 mm ⇒ căng đai J5 trước).
 
 ### 5.6 Repo / hệ thống / tài liệu
-- Đã commit, merge `main` và đẩy (12-17, `7433523`). [quyết] xoá 2 zip trùng hay không; xoá nhánh `update-2026-12-17` hay không.
+- Đã commit, merge `main` và đẩy (12-17, `7433523`). [quyết] xoá nhánh `update-2026-12-17` hay không.
 - VAN_HANH 7.4 còn ghi "Hand-eye chỉ dùng plugin MoveIt" ⇒ cập nhật theo quyết định OpenCV 12-14; 7.3 chưa đối chiếu với cách làm TF bằng bảng ChArUco 12-14.
 - [quyết] Tắt `unattended-upgrades` trên PC robot (12-11 tự nâng NVIDIA/kernel/Qt giữa lúc robot chạy ⇒ RViz lỗi GLX, phải reboot).
 - moveit2_calibration: test `GetSolverNames`, `SolveAXEQXB` FAIL từ trước (plugin không còn dùng; tuỳ).
@@ -371,4 +371,5 @@ Mẫu: `ngày giờ — yêu cầu; file thay đổi; quyết định; kiểm tr
 - **Git:** đang ở `main` ⇒ tạo nhánh `update-2026-12-17`; commit `99da2e1` (26 file sửa + 3 script), `d4a624f` (data/aruco, calib, mks_config, motion, motion (Copy), docs/reports); `git push -u origin update-2026-12-17` thành công (gồm cả 2 commit memory cũ `ef648cd`, `a7eaad1`). Chưa merge `main`, chưa mở PR.
 - **Bước tiếp:** user chọn merge vào `main` (PR hoặc fast-forward) và có xoá 2 zip trùng không.
 - (sau, user: "có") `git fetch`: `origin/main` vẫn `f724f0f` ⇒ `git merge --ff-only update-2026-12-17` trên `main`, `git push origin main`: `f724f0f..7433523` thành công; `main...origin/main` khớp. Không xoá nhánh.
+- (sau, user: "xoá 2 file zip trùng đi") So từng byte (sha256, giải nén ra scratchpad): `live_2026-12-05.zip` 99/99 file giống `data/live_2026-12-05/` đã commit; `motion.zip` 106/106 file giống file cùng tên trong `data/motion/` ⇒ **đã xoá cả 2 zip** (không nằm trong git, không khôi phục được; nội dung còn đủ trong repo + GitHub).
 
